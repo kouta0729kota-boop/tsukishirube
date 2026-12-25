@@ -657,6 +657,37 @@ function guideDirection(dAz, dAlt, separation, below) {
   };
 }
 
+/* ---------- UI操作の判定（純粋関数・検算可能） ---------- */
+/* こよみタブ名の検証（localStorageの古い値・壊れた値を弾く） */
+const CALENDAR_TABS = ["calendar", "special", "events"];
+function validCalendarTab(value) {
+  return CALENDAR_TABS.indexOf(value) !== -1 ? value : "calendar";
+}
+/* 左右スワイプ判定: 左へ払う=次の目標(+1)、右へ払う=前の目標(-1)。
+   横移動がしきい値未満、または縦移動が優位なときは切替なし（縦スクロール優先）。 */
+function swipeDirection(dx, dy, threshold) {
+  const min = (typeof threshold === "number" && threshold > 0) ? threshold : 48;
+  if (typeof dx !== "number" || typeof dy !== "number" ||
+      !isFinite(dx) || !isFinite(dy)) return 0;
+  if (Math.abs(dx) < min) return 0;
+  if (Math.abs(dx) < Math.abs(dy) * 1.4) return 0;
+  return dx < 0 ? 1 : -1;
+}
+/* グループ内の目標を前／次へ送る（端では反対側へ回り込む） */
+function cycleTargetId(ids, currentId, step) {
+  const list = Array.isArray(ids) ? ids : [];
+  if (!list.length) return { id: null, index: -1, count: 0, wrapped: false };
+  const current = list.indexOf(currentId);
+  const from = current === -1 ? 0 : current;
+  const delta = step < 0 ? -1 : 1;
+  const raw = from + delta;
+  const index = ((raw % list.length) + list.length) % list.length;
+  return {
+    id: list[index], index: index, count: list.length,
+    wrapped: list.length > 1 && (raw < 0 || raw >= list.length)
+  };
+}
+
 /* Nodeでの検算用エクスポート（ブラウザでは無視される） */
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
@@ -665,7 +696,8 @@ if (typeof module !== "undefined" && module.exports) {
     moonPhaseName, CONSTELLATIONS, METEOR_SHOWERS, SEASON_EVENTS,
     nextAnnualDate, daysUntilDate, moonConditionFor, nextShowerPeak, upcomingEvents,
     guideDirection, FULL_MOON_NAMES, jstParts, fullMoonInfo,
-    upcomingFullMoons, nearestFullMoon
+    upcomingFullMoons, nearestFullMoon,
+    CALENDAR_TABS, validCalendarTab, swipeDirection, cycleTargetId
   };
 }
 
@@ -674,6 +706,11 @@ if (typeof document !== "undefined") {
 
 const $ = (id) => document.getElementById(id);
 const TOKYO = { lat: 35.68, lon: 139.77 };
+const CALENDAR_TAB_KEY = "tsukishirubeCalendarTabV1";
+function loadCalendarTab() {
+  try { return validCalendarTab(localStorage.getItem(CALENDAR_TAB_KEY)); }
+  catch (err) { return "calendar"; }
+}
 
 const state = {
   lat: TOKYO.lat, lon: TOKYO.lon, isCurrentLocation: false,
@@ -692,6 +729,7 @@ const state = {
   constellationQuery: "",
   constellationListScrollY: 0,
   eventFilter: "all",
+  calendarTab: loadCalendarTab(),
   activeScreen: "tonight",
   voiceOn: false, lastGuide: null, lastSpokenKey: "", lastSpokenAt: 0,
   specialMoonsCache: [], specialMoonDetailTime: null
@@ -811,10 +849,69 @@ function showScreen(name) {
   window.scrollTo(0, 0);
   if (name === "camera") updateGuide();
   if (name === "constellations") renderConstellations();
-  if (name === "calendar") { renderEvents(); renderSpecialMoons(); }
+  if (name === "calendar") {
+    setCalendarTab(state.calendarTab, { keepDetail: true });
+    renderEvents(); renderSpecialMoons(); renderCalendar();
+  }
 }
 document.querySelectorAll(".nav-item").forEach((el) => {
   el.addEventListener("click", () => showScreen(el.dataset.screen));
+});
+
+/* ---------- こよみの切り替え（暦カレンダー／特別な月／イベント） ---------- */
+function setCalendarTab(tab, options) {
+  const opts = options || {};
+  const next = validCalendarTab(tab);
+  state.calendarTab = next;
+  document.querySelectorAll(".calendar-tab").forEach((el) => {
+    const active = el.dataset.calendarTab === next;
+    el.classList.toggle("is-active", active);
+    el.setAttribute("aria-selected", active ? "true" : "false");
+    el.tabIndex = active ? 0 : -1;
+  });
+  document.querySelectorAll(".calendar-panel").forEach((el) => {
+    el.hidden = el.dataset.calendarPanel !== next;
+  });
+  if (!opts.keepDetail) {
+    // タブを押したら、そのタブの一覧から見られるように詳細を閉じる
+    if (next === "special") {
+      state.specialMoonDetailTime = null;
+      if ($("specialMoonDetail")) $("specialMoonDetail").hidden = true;
+      if ($("specialMoonList")) $("specialMoonList").hidden = false;
+    }
+    if (next === "events") {
+      state.eventDetailKey = null;
+      if ($("eventDetail")) $("eventDetail").hidden = true;
+      if ($("eventList")) $("eventList").hidden = false;
+    }
+  }
+  if (opts.remember !== false) {
+    try { localStorage.setItem(CALENDAR_TAB_KEY, next); } catch (err) { /* 保存不可でも切替は続行 */ }
+  }
+  if (opts.scrollToTabs) {
+    const tabs = $("calendarTabs");
+    if (tabs && typeof tabs.getBoundingClientRect === "function" &&
+        typeof window.scrollY === "number") {
+      const top = tabs.getBoundingClientRect().top + window.scrollY - 8;
+      window.scrollTo(0, Math.max(0, top));
+    }
+  }
+}
+document.querySelectorAll(".calendar-tab").forEach((el) => {
+  el.addEventListener("click", () =>
+    setCalendarTab(el.dataset.calendarTab, { scrollToTabs: true }));
+  el.addEventListener("keydown", (e) => {
+    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+    e.preventDefault();
+    const idx = CALENDAR_TABS.indexOf(state.calendarTab);
+    const delta = e.key === "ArrowRight" ? 1 : -1;
+    const next = CALENDAR_TABS[
+      ((idx + delta) % CALENDAR_TABS.length + CALENDAR_TABS.length) %
+      CALENDAR_TABS.length];
+    setCalendarTab(next, { scrollToTabs: true });
+    const nextEl = $("calendarTab-" + next);
+    if (nextEl && nextEl.focus) nextEl.focus();
+  });
 });
 
 /* ---------- 位置情報 ---------- */
@@ -930,7 +1027,9 @@ const fullMoonCardEl = $("fullMoonCard");
 if (fullMoonCardEl) {
   fullMoonCardEl.addEventListener("click", () => {
     const time = Number(fullMoonCardEl.dataset.fullMoonTime);
+    state.calendarTab = "special";
     showScreen("calendar");
+    setCalendarTab("special", { keepDetail: true });
     if (time) openSpecialMoonDetail(time);
   });
 }
@@ -987,33 +1086,95 @@ function groupOfTarget(id) {
   if (id.indexOf("shower-") === 0) return "shower";
   return "constellation";
 }
+function groupTargetItems(group) {
+  const g = group || state.targetGroup;
+  if (g === "moon") return [{ id: "moon", name: "☾ 月" }];
+  if (g === "shower") {
+    return METEOR_SHOWERS.map((s) => ({ id: "shower-" + s.id, name: "☄ " + s.name }));
+  }
+  return CONSTELLATIONS.map((c) => ({ id: c.id, name: "✦ " + c.name }));
+}
 function buildChips() {
   document.querySelectorAll(".group-tab").forEach((tab) => {
-    tab.classList.toggle("is-active", tab.dataset.group === state.targetGroup);
+    const active = tab.dataset.group === state.targetGroup;
+    tab.classList.toggle("is-active", active);
+    tab.setAttribute("aria-selected", active ? "true" : "false");
   });
   const row = $("targetChips");
-  const items = state.targetGroup === "moon"
-    ? [{ id: "moon", name: "☾ 月" }]
-    : state.targetGroup === "shower"
-      ? METEOR_SHOWERS.map((s) => ({ id: "shower-" + s.id, name: "☄ " + s.name }))
-      : CONSTELLATIONS.map((c) => ({ id: c.id, name: "✦ " + c.name }));
+  const items = groupTargetItems();
   row.innerHTML = items.map((it) =>
     '<button type="button" class="chip' + (it.id === state.targetId ? " is-active" : "") +
-    '" data-target="' + it.id + '">' + escapeHtml(it.name) + "</button>").join("");
+    '" data-target="' + it.id + '" aria-pressed="' +
+    (it.id === state.targetId ? "true" : "false") + '">' +
+    escapeHtml(it.name) + "</button>").join("");
   row.querySelectorAll(".chip").forEach((chip) => {
     chip.addEventListener("click", () => setTarget(chip.dataset.target));
   });
+  updateSwipeHint();
+}
+/* 選択中チップを列の中央へ（ページ自体はスクロールさせない） */
+function centerActiveChip(smooth) {
+  const row = $("targetChips");
+  if (!row || !row.querySelector) return;
+  const chip = row.querySelector(".chip.is-active");
+  if (!chip || typeof chip.offsetLeft !== "number" ||
+      typeof row.clientWidth !== "number" || !row.scrollTo) return;
+  const left = chip.offsetLeft - row.clientWidth / 2 + (chip.offsetWidth || 0) / 2;
+  try {
+    row.scrollTo({ left: Math.max(0, left), behavior: smooth ? "smooth" : "auto" });
+  } catch (err) { row.scrollLeft = Math.max(0, left); }
 }
 function setTarget(id) {
   state.targetId = id;
   state.targetGroup = groupOfTarget(id);
   buildChips();
-  const activeChip = $("targetChips").querySelector(".chip.is-active");
-  if (activeChip && activeChip.scrollIntoView) {
-    activeChip.scrollIntoView({ block: "nearest", inline: "center" });
-  }
+  centerActiveChip(true);
   if (state.mode === "demo") resetDemoView();
   updateGuide();
+}
+/* スワイプの案内文（デモと実映像で切り分けを明示） */
+function updateSwipeHint() {
+  const hint = $("swipeHint");
+  if (!hint) return;
+  const count = groupTargetItems().length;
+  if (count <= 1) {
+    hint.textContent = "月は1つだけです。星座・流星群タブでスワイプ切替できます";
+  } else if (state.mode === "demo" && !state.cameraOn && !state.compassOn) {
+    hint.textContent = "ここを左右にスワイプで目標切替（星空ドラッグは向き変更）";
+  } else {
+    hint.textContent = "映像を左右にスワイプで目標切替";
+  }
+}
+/* 切替時に目標名を大きく一瞬表示 */
+let targetFlashTimer = null;
+function flashTarget(info, subText) {
+  const flash = $("targetFlash");
+  if (!flash) return;
+  $("targetFlashName").textContent = info.icon + " " + info.name;
+  $("targetFlashSub").textContent = subText || "";
+  flash.classList.remove("is-show");
+  void flash.offsetWidth; // アニメーションを最初から再生する
+  flash.classList.add("is-show");
+  if (targetFlashTimer) clearTimeout(targetFlashTimer);
+  targetFlashTimer = setTimeout(() => flash.classList.remove("is-show"), 1250);
+}
+/* グループ内で前／次の目標へ（端では回り込み、その旨を表示） */
+function switchTarget(step) {
+  const items = groupTargetItems();
+  const ids = items.map((it) => it.id);
+  const groupLabel = state.targetGroup === "moon" ? "月"
+    : state.targetGroup === "shower" ? "流星群" : "星座";
+  if (ids.length <= 1) {
+    flashTarget(targetInfo(state.targetId),
+      "このグループは1つだけです。上のタブで種類を切り替えてください");
+    return;
+  }
+  const result = cycleTargetId(ids, state.targetId, step);
+  setTarget(result.id);
+  const wrapNote = result.wrapped
+    ? (step > 0 ? "・最初に戻りました" : "・最後へ回りました") : "";
+  flashTarget(targetInfo(result.id),
+    groupLabel + " " + (result.index + 1) + " / " + result.count + wrapNote);
 }
 document.querySelectorAll(".group-tab").forEach((tab) => {
   tab.addEventListener("click", () => {
@@ -1149,7 +1310,7 @@ function updateGuide() {
       ? (effectiveDate().getHours() === 21 && new Date().getHours() >= 5 && new Date().getHours() < 18
           ? "デモ（今夜21時の空）" : "デモモード")
       : state.cameraOn && state.compassOn ? "カメラ＋コンパス"
-      : state.cameraOn ? "カメラ（ドラッグで向き調整）"
+      : state.cameraOn ? "カメラ（スワイプで目標切替）"
       : state.compassOn ? "コンパス（星空表示）" : "手動モード";
 
   const arrow = $("guideArrow");
@@ -1158,6 +1319,10 @@ function updateGuide() {
   state.lastGuide = guide;
   $("targetMarkerIcon").textContent = info.icon;
   const vf = $("viewfinder");
+  const isDemoDrag = state.mode === "demo" && !state.cameraOn && !state.compassOn;
+  vf.classList.toggle("is-demo", isDemoDrag);
+  vf.classList.toggle("is-live", !isDemoDrag);
+  updateSwipeHint();
   vf.classList.toggle("is-locked", locked);
   vf.classList.toggle("is-near", guide.near);
   vf.classList.toggle("is-below", below);
@@ -1212,22 +1377,105 @@ $("headingSlider").addEventListener("input", (e) => {
 $("pitchSlider").addEventListener("input", (e) => {
   state.pitch = Number(e.target.value); syncSliders(); updateGuide();
 });
-(function enableDrag() {
+/* ジェスチャの切り分け:
+   - デモ中: 星空ドラッグ＝向き変更、目標バーのスワイプ帯＝目標切替
+   - カメラ／コンパス作動中: 映像の左右スワイプ＝目標切替（縦はページスクロール）
+   スライダーは別要素なので、どちらとも競合しない。 */
+(function enableGestures() {
   const vf = $("viewfinder");
-  let dragging = null;
-  vf.addEventListener("pointerdown", (e) => {
-    if (state.compassOn || e.target.closest(".lock-panel")) return;
-    dragging = { x: e.clientX, y: e.clientY, heading: state.heading, pitch: state.pitch };
-    vf.setPointerCapture(e.pointerId);
+  const strip = $("swipeStrip");
+  let gesture = null;
+  let suppressClickUntil = 0;
+
+  function isDemoDrag() {
+    return state.mode === "demo" && !state.cameraOn && !state.compassOn;
+  }
+  function begin(e, kind) {
+    if (gesture) return;
+    if (e.target && e.target.closest &&
+        e.target.closest(".lock-panel, input, textarea, select")) return;
+    gesture = {
+      kind: kind, pointerId: e.pointerId,
+      x: e.clientX, y: e.clientY, at: Date.now(),
+      heading: state.heading, pitch: state.pitch,
+      fired: false, cancelled: false
+    };
+    const el = kind === "strip" ? strip : vf;
+    if (el && el.setPointerCapture) {
+      try { el.setPointerCapture(e.pointerId); } catch (err) { /* 取得できなくても追跡は続く */ }
+    }
+  }
+  function move(e) {
+    if (!gesture || e.pointerId !== gesture.pointerId) return;
+    const dx = e.clientX - gesture.x;
+    const dy = e.clientY - gesture.y;
+    if (gesture.kind === "drag") {
+      state.heading = norm360(gesture.heading - dx * .35);
+      state.pitch = clamp(gesture.pitch + dy * .3, -10, 90);
+      syncSliders(); updateGuide();
+      return;
+    }
+    // スワイプ: 縦優位ならページスクロールに譲って取り消す
+    if (!gesture.fired && Math.abs(dy) > 24 &&
+        Math.abs(dy) > Math.abs(dx) * 1.2) {
+      gesture.cancelled = true;
+      return;
+    }
+    if (!gesture.fired && !gesture.cancelled) {
+      const step = swipeDirection(dx, dy, 56);
+      if (step !== 0) {
+        gesture.fired = true;
+        suppressClickUntil = Date.now() + 400;
+        if (e.preventDefault) e.preventDefault();
+        switchTarget(step);
+      }
+    }
+  }
+  function end(e) {
+    if (!gesture || e.pointerId !== gesture.pointerId) return;
+    const g = gesture;
+    gesture = null;
+    if (g.kind === "drag" || g.fired || g.cancelled) return;
+    if (e.type === "pointercancel") return;
+    // 短いフリックは指を離した時点で判定する
+    const step = swipeDirection(e.clientX - g.x, e.clientY - g.y, 48);
+    if (step !== 0) {
+      suppressClickUntil = Date.now() + 400;
+      switchTarget(step);
+    }
+  }
+
+  if (vf) {
+    vf.addEventListener("pointerdown", (e) =>
+      begin(e, isDemoDrag() ? "drag" : "swipe"));
+    vf.addEventListener("pointermove", move);
+    vf.addEventListener("pointerup", end);
+    vf.addEventListener("pointercancel", end);
+  }
+  if (strip) {
+    strip.addEventListener("pointerdown", (e) => begin(e, "swipe"));
+    strip.addEventListener("pointermove", move);
+    strip.addEventListener("pointerup", end);
+    strip.addEventListener("pointercancel", end);
+    // スワイプ直後に前／次ボタンのclickが誤発火しないようにする
+    strip.addEventListener("click", (e) => {
+      if (Date.now() < suppressClickUntil) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    }, true);
+  }
+  const btnPrev = $("btnPrevTarget");
+  const btnNext = $("btnNextTarget");
+  if (btnPrev) btnPrev.addEventListener("click", () => switchTarget(-1));
+  if (btnNext) btnNext.addEventListener("click", () => switchTarget(1));
+  document.addEventListener("keydown", (e) => {
+    if (state.activeScreen !== "camera") return;
+    if (e.target && e.target.closest &&
+        e.target.closest("input, textarea, select")) return;
+    if (e.key === "ArrowLeft") switchTarget(-1);
+    if (e.key === "ArrowRight") switchTarget(1);
   });
-  vf.addEventListener("pointermove", (e) => {
-    if (!dragging) return;
-    state.heading = norm360(dragging.heading - (e.clientX - dragging.x) * .35);
-    state.pitch = clamp(dragging.pitch + (e.clientY - dragging.y) * .3, -10, 90);
-    syncSliders(); updateGuide();
-  });
-  ["pointerup", "pointercancel"].forEach((ev) =>
-    vf.addEventListener(ev, () => { dragging = null; }));
 })();
 
 /* カメラ開始／停止 */
@@ -1250,7 +1498,7 @@ async function startCamera() {
     $("btnCamera").classList.add("is-on");
     status.textContent = state.compassOn
       ? "カメラ＋コンパス作動中。矢印の向きへゆっくり回ってください。"
-      : "カメラ作動中。次に「コンパス開始」を押すと、向きに合わせて矢印が動きます。押さない場合は画面ドラッグで向きを合わせてください。";
+      : "カメラ作動中。次に「コンパス開始」を押すと、向きに合わせて矢印が動きます。押さない場合は下のスライダーで向きを合わせてください。映像を左右にスワイプすると目標が切り替わります。";
     updateGuide();
   } catch (err) {
     status.textContent = "カメラを開始できませんでした（許可が拒否されたか、HTTPS/localhost以外で開いています）。デモモードのまま試せます。";
@@ -1315,7 +1563,7 @@ async function startCompass() {
     $("btnCompass").textContent = "コンパス停止";
     $("btnCompass").classList.add("is-on");
     $("demoSliders").classList.add("is-disabled");
-    status.textContent = "コンパス作動中。スマホを立てて持ち、矢印の向きへ回ってください。反応が鈍いときは、スマホを8の字に動かすと校正されます。";
+    status.textContent = "コンパス作動中。スマホを立てて持ち、矢印の向きへ回ってください。映像を左右にスワイプすると目標が切り替わります。反応が鈍いときは、スマホを8の字に動かすと校正されます。";
     updateGuide();
   } catch (err) {
     status.textContent = "コンパスを開始できませんでした。デモモードで試せます。";
@@ -1343,7 +1591,7 @@ $("btnDemo").addEventListener("click", () => {
   $("btnCompass").textContent = "コンパス開始";
   $("btnCompass").classList.remove("is-on");
   $("demoSliders").classList.remove("is-disabled");
-  $("cameraStatus").textContent = "デモモードに戻しました。画面をドラッグするか、スライダーで向きを変えて、目標を中央の円に入れてください。";
+  $("cameraStatus").textContent = "デモモードに戻しました。星空をドラッグするかスライダーで向きを変え、目標は上のバーを左右にスワイプして切り替えてください。";
   resetDemoView();
   updateGuide();
 });
@@ -1560,7 +1808,9 @@ function renderNextEvent() {
 }
 $("nextEventCard").addEventListener("click", () => {
   const key = $("nextEventCard").dataset.eventKey;
+  state.calendarTab = "events";
   showScreen("calendar");
+  setCalendarTab("events", { keepDetail: true });
   if (key) openEventDetail(key);
 });
 function renderEvents() {
@@ -1595,6 +1845,9 @@ function renderEvents() {
   }
 }
 function openEventDetail(key, keepScroll) {
+  if (state.activeScreen === "calendar" && state.calendarTab !== "events") {
+    setCalendarTab("events", { keepDetail: true });
+  }
   if (!state.eventsCache.length) state.eventsCache = upcomingEvents(new Date());
   const ev = state.eventsCache.find((x) => x.key === key);
   if (!ev) return;
@@ -1704,6 +1957,9 @@ function renderSpecialMoons() {
   }
 }
 function openSpecialMoonDetail(time, keepScroll) {
+  if (state.activeScreen === "calendar" && state.calendarTab !== "special") {
+    setCalendarTab("special", { keepDetail: true });
+  }
   let info = state.specialMoonsCache.find((x) => x.date.getTime() === time);
   if (!info) info = fullMoonInfo(new Date(time));
   state.specialMoonDetailTime = time;
@@ -1928,6 +2184,7 @@ if (btnHelpGoCamera) {
 }
 
 /* ---------- 初期化 ---------- */
+setCalendarTab(state.calendarTab, { keepDetail: true, remember: false });
 buildChips();
 buildRecordTargets();
 renderTonight();
@@ -1944,7 +2201,10 @@ setInterval(() => {
   renderTonight();
   if ($("screen-constellations").classList.contains("is-active") &&
       $("constellationDetail").hidden) renderConstellations();
-  if ($("screen-calendar").classList.contains("is-active")) renderEvents();
+  if ($("screen-calendar").classList.contains("is-active")) {
+    renderEvents();
+    if ($("specialMoonDetail").hidden) renderSpecialMoons();
+  }
 }, 60000);
 
 }

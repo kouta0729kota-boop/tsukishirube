@@ -120,12 +120,19 @@
       <p class="muted small">矢印の向きへスマホを向けると、月や星座、流星群の放射点へ案内します。</p>
     </header>
 
-    <div class="group-tabs" role="tablist" aria-label="目標の種類">
-      <button type="button" class="group-tab is-active" data-group="moon">☾ 月</button>
-      <button type="button" class="group-tab" data-group="constellation">✦ 星座</button>
-      <button type="button" class="group-tab" data-group="shower">☄ 流星群</button>
+    <div class="target-bar" id="targetBar">
+      <div class="group-tabs" role="tablist" aria-label="目標の種類">
+        <button type="button" class="group-tab is-active" data-group="moon">☾ 月</button>
+        <button type="button" class="group-tab" data-group="constellation">✦ 星座</button>
+        <button type="button" class="group-tab" data-group="shower">☄ 流星群</button>
+      </div>
+      <div class="chip-wrap"><div class="chip-row" id="targetChips" role="tablist" aria-label="探す目標"></div></div>
+      <div class="swipe-strip" id="swipeStrip" aria-label="左右にスワイプして目標を切り替える場所">
+        <button type="button" class="swipe-step" id="btnPrevTarget" aria-label="前の目標へ">‹</button>
+        <p class="swipe-hint" id="swipeHint">ここを左右にスワイプで目標切替</p>
+        <button type="button" class="swipe-step" id="btnNextTarget" aria-label="次の目標へ">›</button>
+      </div>
     </div>
-    <div class="chip-wrap"><div class="chip-row" id="targetChips" role="tablist" aria-label="探す目標"></div></div>
 
     <section class="viewfinder" id="viewfinder">
       <video id="cameraVideo" autoplay playsinline muted></video>
@@ -149,6 +156,11 @@
       <div class="vf-top">
         <span class="vf-badge" id="vfModeBadge">デモモード</span>
         <span class="vf-badge vf-badge-dim" id="vfHeadingBadge">向き —</span>
+      </div>
+
+      <div class="target-flash" id="targetFlash" aria-live="polite" aria-atomic="true">
+        <span class="target-flash-name" id="targetFlashName"></span>
+        <span class="target-flash-sub" id="targetFlashSub"></span>
       </div>
 
       <div class="vf-bottom">
@@ -178,7 +190,7 @@
         <button class="btn btn-ghost" id="btnDemo" type="button">デモに戻す</button>
         <button class="btn btn-ghost" id="btnVoice" type="button" aria-pressed="false">🔊 音声案内 OFF</button>
       </div>
-      <p class="muted small" id="cameraStatus">カメラやコンパスが使えない場所・昼間は、星空のデモモードで試せます。画面をドラッグするか、下のスライダーで向きを変えてください。</p>
+      <p class="muted small" id="cameraStatus">カメラやコンパスが使えない場所・昼間は、星空のデモモードで試せます。星空をドラッグするか下のスライダーで向きを変え、目標は上のバーを左右にスワイプして切り替えてください。</p>
       <div class="slider-block" id="demoSliders">
         <label>向き（方位）<span id="headingVal">180°</span>
           <input id="headingSlider" type="range" min="0" max="359" step="1" value="180">
@@ -239,10 +251,16 @@
   <main class="screen" id="screen-calendar" aria-label="こよみ">
     <header class="screen-header">
       <h2>月のこよみ</h2>
-      <p class="muted small">流星群・天文イベントと、日ごとの月齢・朔・上弦・望・下弦の日付です。</p>
+      <p class="muted small">暦カレンダー・特別な月・天文イベントを、上のボタンですぐ切り替えられます。</p>
     </header>
 
-    <section class="events-block" aria-label="流星群・天文イベント">
+    <div class="calendar-tabs" id="calendarTabs" role="tablist" aria-label="こよみの表示切替">
+      <button type="button" class="calendar-tab is-active" id="calendarTab-calendar" data-calendar-tab="calendar" role="tab" aria-selected="true" aria-controls="calendarPanel-calendar"><span class="calendar-tab-icon" aria-hidden="true">▦</span>暦カレンダー</button>
+      <button type="button" class="calendar-tab" id="calendarTab-special" data-calendar-tab="special" role="tab" aria-selected="false" aria-controls="calendarPanel-special"><span class="calendar-tab-icon" aria-hidden="true">🌕</span>特別な月</button>
+      <button type="button" class="calendar-tab" id="calendarTab-events" data-calendar-tab="events" role="tab" aria-selected="false" aria-controls="calendarPanel-events"><span class="calendar-tab-icon" aria-hidden="true">☄</span>イベント</button>
+    </div>
+
+    <section class="events-block calendar-panel" id="calendarPanel-events" data-calendar-panel="events" role="tabpanel" aria-labelledby="calendarTab-events" aria-label="流星群・天文イベント" hidden>
       <h3 class="section-title">流星群・天文イベント</h3>
       <p class="muted small events-note">近い順に並んでいます。カードをタップすると解説が見られます。ZHRは理想的な条件での1時間あたりの目安で、実際に見える数はこれより少なくなります。</p>
       <div class="filter-row" id="eventFilters" role="tablist" aria-label="イベントの絞り込み">
@@ -267,7 +285,7 @@
       </section>
     </section>
 
-    <section class="special-moons-block" aria-label="特別な月">
+    <section class="special-moons-block calendar-panel" id="calendarPanel-special" data-calendar-panel="special" role="tabpanel" aria-labelledby="calendarTab-special" aria-label="特別な月" hidden>
       <h3 class="section-title">特別な月</h3>
       <p class="muted small events-note">ピンクムーンやストロベリームーンなど、満月には月ごとの呼び名があります。北米の先住民などに由来する伝統的な名前で、月の色が変わるわけではありません。これから12回の満月を日付順に並べています。カードをタップすると由来と見どころが見られます。スーパームーン／マイクロムーンは地球からの距離の目安で判定しているため、資料によって境目が少しずれることがあります。</p>
       <div id="specialMoonList" class="special-moon-list"></div>
@@ -285,6 +303,7 @@
       </section>
     </section>
 
+    <section class="calendar-panel" id="calendarPanel-calendar" data-calendar-panel="calendar" role="tabpanel" aria-labelledby="calendarTab-calendar" aria-label="暦カレンダー">
     <section class="card">
       <div class="calendar-head">
         <button class="btn btn-ghost btn-small" id="btnPrevMonth" type="button" aria-label="前の月">‹</button>
@@ -300,6 +319,7 @@
     <section class="card">
       <h3 class="card-title">この月の節目</h3>
       <dl class="info-list" id="quarterList"></dl>
+    </section>
     </section>
   </main>
 
@@ -351,7 +371,7 @@
     <ol class="help-steps">
       <li><strong>現在地を取得</strong><span>今夜画面で「現在地を取得」を押すと、あなたの場所から見た月の方角を計算します。取れないときは東京で計算します。</span></li>
       <li><strong>カメラを開く</strong><span>「カメラで月を探す」からカメラとコンパスを開始します。許可は、映像に矢印を重ね、スマホの向きを知るためだけに使います。</span></li>
-      <li><strong>矢印を追う</strong><span>金色の矢印と「もっと右上へ」の案内どおりにゆっくり回り、中央の円に入ったらロックオン。記録にスタンプを残せます。</span></li>
+      <li><strong>矢印を追う</strong><span>金色の矢印と「もっと右上へ」の案内どおりにゆっくり回り、中央の円に入ったらロックオン。記録にスタンプを残せます。目標は、映像（デモでは目標バー）を左右にスワイプしても切り替えられます。</span></li>
     </ol>
     <p class="muted small">矢印がずれて感じたら、スマホを8の字に動かすとコンパスが校正されます。昼間や室内では星空のデモモードで練習できます。</p>
     <button type="button" class="btn btn-primary btn-wide" id="btnHelpGoCamera">カメラで月を探す →</button>
