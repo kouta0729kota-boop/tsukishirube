@@ -510,7 +510,11 @@ const state = {
   detailId: null,
   eventDetailKey: null,
   eventsCache: [],
-  riseCache: {}
+  riseCache: {},
+  targetGroup: "moon",
+  constellationFilter: "all",
+  constellationQuery: "",
+  eventFilter: "all"
 };
 
 function escapeHtml(s) {
@@ -532,6 +536,15 @@ function daysLabel(days) {
   return "あと" + days + "日";
 }
 function clamp(v, lo, hi) { return Math.min(hi, Math.max(lo, v)); }
+let toastTimer = null;
+function showToast(message) {
+  const toast = $("appToast");
+  if (!toast) return;
+  toast.textContent = message;
+  toast.hidden = false;
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { toast.hidden = true; }, 3200);
+}
 
 /* 月の形をCanvasに描く（elongation: 0=新月 90=上弦 180=満月 270=下弦） */
 function drawMoon(canvas, elongation) {
@@ -624,9 +637,10 @@ function locate(manual) {
   }
   if (manual) $("locationDetail").textContent = "現在地を取得しています…";
   navigator.geolocation.getCurrentPosition(
-    (pos) => setLocation(pos.coords.latitude, pos.coords.longitude, true, "取得済み"),
-    () => setLocation(TOKYO.lat, TOKYO.lon, false,
-      manual ? "取得できませんでした（許可設定をご確認ください）" : "現在地を取得すると切り替わります"),
+    (pos) => { setLocation(pos.coords.latitude, pos.coords.longitude, true, "取得済み"); if (manual) showToast("現在地を取得しました。方角を計算し直しました。"); },
+    () => { setLocation(TOKYO.lat, TOKYO.lon, false,
+      manual ? "取得できませんでした（許可設定をご確認ください）" : "現在地を取得すると切り替わります");
+      if (manual) showToast("現在地を取得できませんでした。東京で計算しています。"); },
     { timeout: 8000, maximumAge: 300000 }
   );
 }
@@ -643,6 +657,9 @@ function renderTonight() {
   $("tonightDate").textContent =
     now.getFullYear() + "年" + fmtDate(now) + " " + fmtTime(now) + " 現在";
   drawMoon($("moonCanvas"), pos.elongation);
+  $("moonWhere").textContent = pos.altitude > 0
+    ? "今、" + directionName(pos.azimuth) + "の空・高度" + Math.round(pos.altitude) + "°"
+    : "今は地平線の下" + (rs.rise && rs.rise > now ? "・" + fmtTime(rs.rise) + "ごろ昇ります" : "");
   $("moonName").textContent = moonPhaseName(pos.age, pos.illumination);
   $("moonSummary").textContent = pos.altitude > 0
     ? directionName(pos.azimuth) + "の空、高度" + Math.round(pos.altitude) + "°に見えています"
@@ -666,6 +683,14 @@ function renderTonight() {
   $("infoDistance").textContent = "約" + Math.round(pos.distanceKm / 1000) * 1000 + " km";
   $("compassNeedle").style.transform =
     "translateY(-100%) rotate(" + pos.azimuth + "deg)";
+  const compassMoon = $("compassMoon");
+  if (compassMoon) {
+    const r = 74;
+    compassMoon.style.transform = "translate(" +
+      (Math.sin(pos.azimuth * RAD) * r).toFixed(1) + "px," +
+      (-Math.cos(pos.azimuth * RAD) * r).toFixed(1) + "px)";
+    compassMoon.style.opacity = pos.altitude > 0 ? "1" : ".45";
+  }
   $("compassText").textContent = pos.altitude > 0
     ? "金色の針の向き（" + directionName(pos.azimuth) + "）を向いて、" +
       Math.round(pos.altitude) + "°見上げてください。"
@@ -723,11 +748,21 @@ function riseInfoText(id, date) {
   return text;
 }
 
+function groupOfTarget(id) {
+  if (id === "moon") return "moon";
+  if (id.indexOf("shower-") === 0) return "shower";
+  return "constellation";
+}
 function buildChips() {
+  document.querySelectorAll(".group-tab").forEach((tab) => {
+    tab.classList.toggle("is-active", tab.dataset.group === state.targetGroup);
+  });
   const row = $("targetChips");
-  const items = [{ id: "moon", name: "☾ 月" }].concat(
-    CONSTELLATIONS.map((c) => ({ id: c.id, name: "✦ " + c.name })),
-    METEOR_SHOWERS.map((s) => ({ id: "shower-" + s.id, name: "☄ " + s.name })));
+  const items = state.targetGroup === "moon"
+    ? [{ id: "moon", name: "☾ 月" }]
+    : state.targetGroup === "shower"
+      ? METEOR_SHOWERS.map((s) => ({ id: "shower-" + s.id, name: "☄ " + s.name }))
+      : CONSTELLATIONS.map((c) => ({ id: c.id, name: "✦ " + c.name }));
   row.innerHTML = items.map((it) =>
     '<button type="button" class="chip' + (it.id === state.targetId ? " is-active" : "") +
     '" data-target="' + it.id + '">' + escapeHtml(it.name) + "</button>").join("");
@@ -737,10 +772,28 @@ function buildChips() {
 }
 function setTarget(id) {
   state.targetId = id;
+  state.targetGroup = groupOfTarget(id);
   buildChips();
+  const activeChip = $("targetChips").querySelector(".chip.is-active");
+  if (activeChip && activeChip.scrollIntoView) {
+    activeChip.scrollIntoView({ block: "nearest", inline: "center" });
+  }
   if (state.mode === "demo") resetDemoView();
   updateGuide();
 }
+document.querySelectorAll(".group-tab").forEach((tab) => {
+  tab.addEventListener("click", () => {
+    state.targetGroup = tab.dataset.group;
+    if (groupOfTarget(state.targetId) !== state.targetGroup) {
+      const first = state.targetGroup === "moon" ? "moon"
+        : state.targetGroup === "shower" ? "shower-" + METEOR_SHOWERS[0].id
+        : CONSTELLATIONS[0].id;
+      setTarget(first);
+    } else {
+      buildChips();
+    }
+  });
+});
 function resetDemoView() {
   const date = effectiveDate();
   const pos = targetPosition(state.targetId, date);
@@ -863,6 +916,13 @@ function updateGuide() {
       marker.style.display = "none";
     }
   }
+  const proximityFill = $("proximityFill");
+  if (proximityFill) {
+    const pct = below ? 0 : clamp(100 - separation / 90 * 100, 2, 100);
+    proximityFill.style.width = pct.toFixed(0) + "%";
+    $("proximityLabel").textContent = below ? "地平線の下"
+      : locked ? "ロックオン！" : "あと約" + Math.max(1, Math.round(separation)) + "°";
+  }
   if (!state.cameraOn) drawStarfield();
 }
 
@@ -907,9 +967,11 @@ async function startCamera() {
     state.cameraOn = true;
     state.mode = "live";
     $("viewfinder").classList.add("is-camera");
+    $("btnCamera").textContent = "カメラ停止";
+    $("btnCamera").classList.add("is-on");
     status.textContent = state.compassOn
-      ? "カメラ映像に矢印を重ねています。矢印の向きへゆっくり回ってください。"
-      : "カメラを開始しました。コンパスも開始すると、向きに合わせて矢印が動きます。コンパスなしの場合は画面ドラッグで向きを合わせてください。";
+      ? "カメラ＋コンパス作動中。矢印の向きへゆっくり回ってください。"
+      : "カメラ作動中。次に「コンパス開始」を押すと、向きに合わせて矢印が動きます。押さない場合は画面ドラッグで向きを合わせてください。";
     updateGuide();
   } catch (err) {
     status.textContent = "カメラを開始できませんでした（許可が拒否されたか、HTTPS/localhost以外で開いています）。デモモードのまま試せます。";
@@ -922,7 +984,18 @@ function stopCamera() {
   $("cameraVideo").srcObject = null;
   $("viewfinder").classList.remove("is-camera");
 }
-$("btnCamera").addEventListener("click", startCamera);
+$("btnCamera").addEventListener("click", () => {
+  if (state.cameraOn) {
+    stopCamera();
+    if (!state.compassOn) state.mode = "demo";
+    $("btnCamera").textContent = "カメラ開始";
+    $("btnCamera").classList.remove("is-on");
+    $("cameraStatus").textContent = "カメラを止めました。星空表示のまま、ドラッグやスライダーで試せます。";
+    updateGuide();
+  } else {
+    startCamera();
+  }
+});
 
 /* コンパス開始（iOSは許可ボタンが必要） */
 let orientationListening = false;
@@ -960,18 +1033,36 @@ async function startCompass() {
     }
     state.compassOn = true;
     state.mode = "live";
+    $("btnCompass").textContent = "コンパス停止";
+    $("btnCompass").classList.add("is-on");
     $("demoSliders").classList.add("is-disabled");
-    status.textContent = "コンパスを開始しました。スマホを立てて持ち、矢印の向きへ回ってください。反応が鈍いときは8の字に動かすと校正されます。";
+    status.textContent = "コンパス作動中。スマホを立てて持ち、矢印の向きへ回ってください。反応が鈍いときは、スマホを8の字に動かすと校正されます。";
     updateGuide();
   } catch (err) {
     status.textContent = "コンパスを開始できませんでした。デモモードで試せます。";
   }
 }
-$("btnCompass").addEventListener("click", startCompass);
+$("btnCompass").addEventListener("click", () => {
+  if (state.compassOn) {
+    state.compassOn = false;
+    if (!state.cameraOn) state.mode = "demo";
+    $("demoSliders").classList.remove("is-disabled");
+    $("btnCompass").textContent = "コンパス開始";
+    $("btnCompass").classList.remove("is-on");
+    $("cameraStatus").textContent = "コンパスを止めました。ドラッグやスライダーで向きを変えられます。";
+    updateGuide();
+  } else {
+    startCompass();
+  }
+});
 $("btnDemo").addEventListener("click", () => {
   stopCamera();
   state.compassOn = false;
   state.mode = "demo";
+  $("btnCamera").textContent = "カメラ開始";
+  $("btnCamera").classList.remove("is-on");
+  $("btnCompass").textContent = "コンパス開始";
+  $("btnCompass").classList.remove("is-on");
   $("demoSliders").classList.remove("is-disabled");
   $("cameraStatus").textContent = "デモモードに戻しました。画面をドラッグするか、スライダーで向きを変えて、目標を中央の円に入れてください。";
   resetDemoView();
@@ -989,11 +1080,25 @@ $("btnSaveStamp").addEventListener("click", () => {
       (state.mode === "demo" ? "（デモ）" : "")
   });
   $("lockMemo").value = "";
-  $("cameraStatus").textContent = "「" + info.name + "」を記録に残しました。記録タブで確認できます。";
+  showToast("「" + info.name + "」を記録に残しました ✦");
   showScreen("records");
 });
 
 /* ---------- 星座 ---------- */
+const CONSTELLATION_EASE = {
+  orion: 3, cassiopeia: 3, "ursa-major": 3, "ursa-minor": 2, cygnus: 3,
+  lyra: 3, aquila: 2, scorpius: 2, taurus: 2, gemini: 2, leo: 2,
+  virgo: 1, bootes: 2, pegasus: 2, andromeda: 1
+};
+const REP_STAR_INDEX = {
+  orion: 0, cassiopeia: 1, "ursa-major": 0, "ursa-minor": 0, cygnus: 0,
+  lyra: 0, aquila: 0, scorpius: 2, taurus: 2, gemini: 1, leo: 0,
+  virgo: 5, bootes: 0, pegasus: 3, andromeda: 0
+};
+function easeStars(id) {
+  const n = CONSTELLATION_EASE[id] || 2;
+  return "★★★".slice(0, n) + "☆☆☆".slice(0, 3 - n);
+}
 function starChartSvg(c) {
   const lines = c.lines.map(([a, b]) =>
     '<line x1="' + c.stars[a][0] + '" y1="' + c.stars[a][1] +
@@ -1003,23 +1108,39 @@ function starChartSvg(c) {
     '<circle cx="' + x + '" cy="' + y + '" r="' + (r * .62).toFixed(2) +
     '" fill="#fff3d6"/><circle cx="' + x + '" cy="' + y + '" r="' + (r * 1.25).toFixed(2) +
     '" fill="rgba(246,220,154,.18)"/>').join("");
+  const repIdx = REP_STAR_INDEX[c.id] || 0;
+  const rep = c.stars[repIdx];
+  const labelX = clamp(rep[0] + 3, 2, 72);
+  const labelY = clamp(rep[1] - 4, 6, 66);
+  const label = '<text x="' + labelX + '" y="' + labelY +
+    '" fill="#f6dc9a" font-size="5.2" font-weight="700">' +
+    escapeHtml(c.repStar) + "</text>";
   return '<svg viewBox="0 0 100 70" preserveAspectRatio="xMidYMid meet" role="img" aria-label="' +
-    escapeHtml(c.name) + 'の星図">' + lines + stars + "</svg>";
+    escapeHtml(c.name) + 'の星図">' + lines + stars + label + "</svg>";
 }
 function visibilityOf(altitude) {
-  if (altitude >= 25) return { label: "見ごろ", cls: "is-good" };
-  if (altitude >= 5) return { label: "見える", cls: "is-low" };
-  if (altitude > -12) return { label: "低い空", cls: "" };
-  return { label: "地平線の下", cls: "" };
+  if (altitude >= 12) return { label: "今夜見える", cls: "is-good" };
+  if (altitude > -8) return { label: "条件次第", cls: "is-low" };
+  return { label: "今は見えない", cls: "" };
 }
 function renderConstellations() {
   const now = new Date();
+  const query = state.constellationQuery.trim();
   const items = CONSTELLATIONS.map((c) => ({
     c: c, pos: starPosition(c.ra, c.dec, now, state.lat, state.lon)
-  })).sort((a, b) => b.pos.altitude - a.pos.altitude);
+  })).sort((a, b) => b.pos.altitude - a.pos.altitude)
+    .filter(({ c, pos }) => {
+      if (query && (c.name + c.latin + c.repStar + c.mainStars).indexOf(query) === -1) return false;
+      if (state.constellationFilter === "visible") return pos.altitude >= 12;
+      if (state.constellationFilter !== "all") return c.season.indexOf(state.constellationFilter) !== -1;
+      return true;
+    });
 
   $("constellationSub").textContent =
-    fmtDate(now) + " " + fmtTime(now) + " 現在、高度の高い順です（代表星の位置）。";
+    fmtDate(now) + " " + fmtTime(now) + " 現在、高度の高い順です（代表星の位置）。" +
+    items.length + "件を表示中。";
+  const empty = $("constellationEmpty");
+  if (empty) empty.hidden = items.length > 0;
   $("constellationList").innerHTML = items.map(({ c, pos }) => {
     const v = visibilityOf(pos.altitude);
     return '<button type="button" class="constellation-item" data-id="' + c.id + '">' +
@@ -1027,13 +1148,41 @@ function renderConstellations() {
       '<span class="constellation-main">' +
         '<span class="constellation-name">' + escapeHtml(c.name) + "</span>" +
         '<span class="constellation-meta">' + escapeHtml(c.season) + "・" +
-          directionName(pos.azimuth) + " 高度" + Math.round(pos.altitude) + "°</span>" +
+          directionName(pos.azimuth) + "の空 高度" + Math.round(pos.altitude) + "°</span>" +
+        '<span class="ease-stars" aria-label="探しやすさ' + (CONSTELLATION_EASE[c.id] || 2) + '">' +
+          easeStars(c.id) + ' <span class="ease-label">探しやすさ</span></span>' +
       "</span>" +
       '<span class="visibility ' + v.cls + '">' + v.label + "</span>" +
     "</button>";
   }).join("");
   $("constellationList").querySelectorAll(".constellation-item").forEach((el) => {
     el.addEventListener("click", () => openConstellation(el.dataset.id));
+  });
+}
+const constellationSearchInput = $("constellationSearch");
+if (constellationSearchInput) {
+  constellationSearchInput.addEventListener("input", (e) => {
+    state.constellationQuery = e.target.value;
+    renderConstellations();
+  });
+}
+document.querySelectorAll("#constellationFilters .filter-chip").forEach((chip) => {
+  chip.addEventListener("click", () => {
+    state.constellationFilter = chip.dataset.filter;
+    document.querySelectorAll("#constellationFilters .filter-chip").forEach((el) =>
+      el.classList.toggle("is-active", el === chip));
+    renderConstellations();
+  });
+});
+const btnResetConstellationFilter = $("btnResetConstellationFilter");
+if (btnResetConstellationFilter) {
+  btnResetConstellationFilter.addEventListener("click", () => {
+    state.constellationQuery = "";
+    state.constellationFilter = "all";
+    if (constellationSearchInput) constellationSearchInput.value = "";
+    document.querySelectorAll("#constellationFilters .filter-chip").forEach((el) =>
+      el.classList.toggle("is-active", el.dataset.filter === "all"));
+    renderConstellations();
   });
 }
 function openConstellation(id) {
@@ -1051,7 +1200,9 @@ function openConstellation(id) {
     : "地平線の下（" + riseInfoText(c.id, now) + "）";
   $("detailSeason").textContent = c.season;
   $("detailStars").textContent = c.mainStars;
-  $("detailFind").textContent = c.find;
+  const steps = c.find.split("。").map((t) => t.trim()).filter(Boolean).slice(0, 3);
+  $("detailFindSteps").innerHTML = steps.map((t) =>
+    "<li>" + escapeHtml(t) + "。</li>").join("");
   $("detailMyth").textContent = c.myth;
   $("constellationList").hidden = true;
   $("constellationDetail").hidden = false;
@@ -1062,10 +1213,13 @@ $("btnCloseDetail").addEventListener("click", () => {
   $("constellationList").hidden = false;
   renderConstellations();
 });
-$("btnDetailCamera").addEventListener("click", () => {
+function goDetailCamera() {
   if (state.detailId) setTarget(state.detailId);
   showScreen("camera");
-});
+}
+$("btnDetailCamera").addEventListener("click", goDetailCamera);
+const btnDetailCameraTop = $("btnDetailCameraTop");
+if (btnDetailCameraTop) btnDetailCameraTop.addEventListener("click", goDetailCamera);
 
 /* ---------- 流星群・天文イベント ---------- */
 function eventMetaText(ev) {
@@ -1095,8 +1249,12 @@ $("nextEventCard").addEventListener("click", () => {
   if (key) openEventDetail(key);
 });
 function renderEvents() {
-  const events = upcomingEvents(new Date());
-  state.eventsCache = events;
+  const allEvents = upcomingEvents(new Date());
+  state.eventsCache = allEvents;
+  const events = state.eventFilter === "all" ? allEvents
+    : allEvents.filter((ev) => ev.type === state.eventFilter);
+  const eventEmpty = $("eventEmpty");
+  if (eventEmpty) eventEmpty.hidden = events.length > 0;
   $("eventList").innerHTML = events.map((ev) => {
     const badge = ev.type === "shower"
       ? '<span class="visibility ' + ev.moon.cls + '">' + ev.moon.label + "</span>"
@@ -1175,6 +1333,14 @@ function openEventDetail(key, keepScroll) {
   $("eventDetail").hidden = false;
   if (!keepScroll) window.scrollTo(0, 0);
 }
+document.querySelectorAll("#eventFilters .filter-chip").forEach((chip) => {
+  chip.addEventListener("click", () => {
+    state.eventFilter = chip.dataset.filter;
+    document.querySelectorAll("#eventFilters .filter-chip").forEach((el) =>
+      el.classList.toggle("is-active", el === chip));
+    renderEvents();
+  });
+});
 $("btnCloseEventDetail").addEventListener("click", () => {
   state.eventDetailKey = null;
   $("eventDetail").hidden = true;
@@ -1290,6 +1456,7 @@ function renderRecords() {
       saveRecords(loadRecords().filter((r) => r.id !== btn.dataset.delete));
       if (state.editingRecordId === btn.dataset.delete) cancelEditRecord();
       renderRecords();
+      showToast("記録を削除しました。");
     });
   });
 }
@@ -1323,16 +1490,45 @@ $("recordForm").addEventListener("submit", (e) => {
     saveRecords(records);
     cancelEditRecord();
     renderRecords();
+    showToast("記録を保存しました。");
   } else {
     addRecord({ target: target, memo: memo, meta: "手動追加" });
     $("recordMemo").value = "";
+    showToast("「" + target + "」のスタンプを押しました ✦");
   }
 });
+const btnEmptyGoCamera = $("btnEmptyGoCamera");
+if (btnEmptyGoCamera) {
+  btnEmptyGoCamera.addEventListener("click", () => {
+    setTarget("moon");
+    showScreen("camera");
+  });
+}
 function buildRecordTargets() {
   $("recordTarget").innerHTML = ["月"].concat(
     CONSTELLATIONS.map((c) => c.name), METEOR_SHOWERS.map((s) => s.name))
     .map((name) => '<option value="' + escapeHtml(name) + '">' + escapeHtml(name) + "</option>")
     .join("");
+}
+
+/* ---------- ヘルプ ---------- */
+const helpModal = $("helpModal");
+function openHelp() { if (helpModal) helpModal.hidden = false; }
+function closeHelp() { if (helpModal) helpModal.hidden = true; }
+const btnHelp = $("btnHelp");
+if (btnHelp) btnHelp.addEventListener("click", openHelp);
+const btnHelpClose = $("btnHelpClose");
+if (btnHelpClose) btnHelpClose.addEventListener("click", closeHelp);
+if (helpModal) {
+  helpModal.addEventListener("click", (e) => { if (e.target === helpModal) closeHelp(); });
+}
+const btnHelpGoCamera = $("btnHelpGoCamera");
+if (btnHelpGoCamera) {
+  btnHelpGoCamera.addEventListener("click", () => {
+    closeHelp();
+    setTarget("moon");
+    showScreen("camera");
+  });
 }
 
 /* ---------- 初期化 ---------- */

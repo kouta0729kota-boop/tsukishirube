@@ -32,7 +32,7 @@
         <p class="eyebrow">TSUKISHIRUBE</p>
         <h1>つきしるべ</h1>
       </div>
-      <div class="header-moon" aria-hidden="true">☾</div>
+      <div class="header-actions"><button type="button" class="help-btn" id="btnHelp" aria-label="使い方を見る">?</button><div class="header-moon" aria-hidden="true">☾</div></div>
     </header>
 
     <button type="button" class="card next-event-card" id="nextEventCard">
@@ -69,6 +69,7 @@
         <canvas id="moonCanvas" width="220" height="220" aria-label="今夜の月の形"></canvas>
         <div class="moon-glow" aria-hidden="true"></div>
       </div>
+      <p class="moon-where" id="moonWhere">計算中…</p>
       <h2 class="moon-title" id="moonName">—</h2>
       <p class="muted" id="moonSummary">計算中…</p>
       <div class="stat-grid">
@@ -96,7 +97,7 @@
       <div class="compass" aria-hidden="true">
         <span class="compass-n">北</span><span class="compass-e">東</span>
         <span class="compass-s">南</span><span class="compass-w">西</span>
-        <div class="compass-needle" id="compassNeedle"></div>
+        <div class="compass-needle" id="compassNeedle"></div><div class="compass-moon" id="compassMoon" aria-hidden="true">☾</div>
         <div class="compass-center">☾</div>
       </div>
       <p class="muted" id="compassText">—</p>
@@ -110,7 +111,12 @@
       <p class="muted small">矢印の向きへスマホを向けると、月や星座、流星群の放射点へ案内します。</p>
     </header>
 
-    <div class="chip-row" id="targetChips" role="tablist" aria-label="探す目標"></div>
+    <div class="group-tabs" role="tablist" aria-label="目標の種類">
+      <button type="button" class="group-tab is-active" data-group="moon">☾ 月</button>
+      <button type="button" class="group-tab" data-group="constellation">✦ 星座</button>
+      <button type="button" class="group-tab" data-group="shower">☄ 流星群</button>
+    </div>
+    <div class="chip-wrap"><div class="chip-row" id="targetChips" role="tablist" aria-label="探す目標"></div></div>
 
     <section class="viewfinder" id="viewfinder">
       <video id="cameraVideo" autoplay playsinline muted></video>
@@ -135,6 +141,10 @@
         <p class="vf-target" id="vfTargetName">月</p>
         <p class="vf-guide" id="vfGuide">計算中…</p>
         <p class="vf-sub" id="vfSub"></p>
+        <div class="proximity" aria-label="目標までの近さ">
+          <div class="proximity-track"><div class="proximity-fill" id="proximityFill"></div></div>
+          <span class="proximity-label" id="proximityLabel">あと約—°</span>
+        </div>
       </div>
 
       <div class="lock-panel" id="lockPanel" hidden>
@@ -147,6 +157,7 @@
     </section>
 
     <section class="card camera-controls">
+      <p class="permission-note">カメラは空の映像に矢印を重ねるため、コンパスはスマホの向きを知るために使います。映像が外へ送られることはありません。</p>
       <div class="btn-row">
         <button class="btn btn-primary" id="btnCamera" type="button">カメラ開始</button>
         <button class="btn btn-ghost" id="btnCompass" type="button">コンパス開始</button>
@@ -170,20 +181,37 @@
       <h2>星座の解説</h2>
       <p class="muted small" id="constellationSub">今夜、高度の高い順に並んでいます。</p>
     </header>
+    <div class="search-box">
+      <input id="constellationSearch" type="search" placeholder="星座名・星の名前で検索（例：ベガ）" aria-label="星座を検索">
+    </div>
+    <div class="filter-row" id="constellationFilters" role="tablist" aria-label="星座の絞り込み">
+      <button type="button" class="filter-chip is-active" data-filter="all">すべて</button>
+      <button type="button" class="filter-chip" data-filter="visible">今夜見える</button>
+      <button type="button" class="filter-chip" data-filter="春">春</button>
+      <button type="button" class="filter-chip" data-filter="夏">夏</button>
+      <button type="button" class="filter-chip" data-filter="秋">秋</button>
+      <button type="button" class="filter-chip" data-filter="冬">冬</button>
+    </div>
     <div id="constellationList" class="constellation-list"></div>
+    <div class="empty-state" id="constellationEmpty" hidden>
+      <p>見つかりませんでした。検索の言葉を短くするか、絞り込みを「すべて」に戻してみてください。</p>
+      <button type="button" class="btn btn-ghost" id="btnResetConstellationFilter">絞り込みをリセット</button>
+    </div>
 
     <section class="card constellation-detail" id="constellationDetail" hidden>
       <button class="btn btn-ghost btn-small" id="btnCloseDetail" type="button">← 一覧に戻る</button>
       <h3 class="detail-title" id="detailName">—</h3>
       <p class="muted small" id="detailMeta">—</p>
       <div class="star-chart" id="detailChart" aria-label="星図"></div>
+      <button class="btn btn-primary btn-wide" id="btnDetailCameraTop" type="button">カメラでこの星座を探す →</button>
       <dl class="info-list">
         <div><dt>今の位置</dt><dd id="detailPosition">—</dd></div>
         <div><dt>見える季節</dt><dd id="detailSeason">—</dd></div>
         <div><dt>主な星</dt><dd id="detailStars">—</dd></div>
       </dl>
-      <h4 class="detail-heading">探し方</h4>
-      <p id="detailFind"></p>
+      <h4 class="detail-heading">探し方（3ステップ）</h4>
+      <ol class="find-steps" id="detailFindSteps"></ol>
+      <p class="glossary">用語：<strong>高度</strong>＝地平線から見上げる角度（90°で真上）。<strong>代表星</strong>＝その星座の目印になる星で、矢印はそこを指します。</p>
       <h4 class="detail-heading">神話・解説</h4>
       <p id="detailMyth"></p>
       <button class="btn btn-primary btn-wide" id="btnDetailCamera" type="button">カメラで探す →</button>
@@ -200,7 +228,14 @@
     <section class="events-block" aria-label="流星群・天文イベント">
       <h3 class="section-title">流星群・天文イベント</h3>
       <p class="muted small events-note">近い順に並んでいます。カードをタップすると解説が見られます。ZHRは理想的な条件での1時間あたりの目安で、実際に見える数はこれより少なくなります。</p>
+      <div class="filter-row" id="eventFilters" role="tablist" aria-label="イベントの絞り込み">
+        <button type="button" class="filter-chip is-active" data-filter="all">すべて</button>
+        <button type="button" class="filter-chip" data-filter="shower">☄ 流星群</button>
+        <button type="button" class="filter-chip" data-filter="moon">☾ 月</button>
+        <button type="button" class="filter-chip" data-filter="season">季節</button>
+      </div>
       <div id="eventList" class="event-list"></div>
+      <div class="empty-state" id="eventEmpty" hidden><p>この種類のイベントは今のところありません。</p></div>
 
       <section class="card event-detail" id="eventDetail" hidden>
         <button class="btn btn-ghost btn-small" id="btnCloseEventDetail" type="button">← 一覧に戻る</button>
@@ -256,7 +291,10 @@
     </section>
 
     <div id="recordList" class="record-list"></div>
-    <p class="muted empty-note" id="recordEmpty">まだ記録がありません。カメラ画面でロックオンするか、上のフォームから追加してみてください。</p>
+    <div class="empty-state" id="recordEmpty">
+      <p>まだ記録がありません。今夜の月を見つけたら、最初のスタンプを押しましょう。</p>
+      <button type="button" class="btn btn-primary" id="btnEmptyGoCamera">カメラで月を探す →</button>
+    </div>
   </main>
 
   <!-- ============ ボトムナビ ============ -->
@@ -268,6 +306,22 @@
     <button type="button" class="nav-item" data-screen="records"><span class="nav-icon">✎</span><span>記録</span></button>
   </nav>
 </div>
+
+<!-- 使い方ヘルプ -->
+<div class="modal-backdrop" id="helpModal" hidden>
+  <section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="helpTitle">
+    <button type="button" class="install-close" id="btnHelpClose" aria-label="使い方を閉じる">×</button>
+    <h3 id="helpTitle">つきしるべの使い方</h3>
+    <ol class="help-steps">
+      <li><strong>現在地を取得</strong><span>今夜画面で「現在地を取得」を押すと、あなたの場所から見た月の方角を計算します。取れないときは東京で計算します。</span></li>
+      <li><strong>カメラを開く</strong><span>「カメラで月を探す」からカメラとコンパスを開始します。許可は、映像に矢印を重ね、スマホの向きを知るためだけに使います。</span></li>
+      <li><strong>矢印を追う</strong><span>金色の矢印と「右へあと○°」の案内どおりにゆっくり回り、中央の円に入ったらロックオン。記録にスタンプを残せます。</span></li>
+    </ol>
+    <p class="muted small">矢印がずれて感じたら、スマホを8の字に動かすとコンパスが校正されます。昼間や室内では星空のデモモードで練習できます。</p>
+    <button type="button" class="btn btn-primary btn-wide" id="btnHelpGoCamera">カメラで月を探す →</button>
+  </section>
+</div>
+<div class="app-toast" id="appToast" hidden role="status"></div>
 
 <!-- 新しい版の通知 -->
 <div class="update-toast" id="updateToast" hidden role="status">

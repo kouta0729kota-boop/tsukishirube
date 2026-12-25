@@ -520,3 +520,166 @@ input, select, textarea {
   .screen.is-active, .splash-moon, .update-toast { animation: none; }
   .splash { transition: none; }
 }
+
+/* ---------- UI/UX改善（v2） ---------- */
+:root { --nav-height: 72px; --muted: #b9c7de; }
+body { font-size: 16px; line-height: 1.65; }
+.small { font-size: .9rem; line-height: 1.65; }
+.btn { min-height: 52px; padding: 13px 20px; font-size: 1rem; transition: transform .08s, filter .15s; }
+.btn:hover { filter: brightness(1.06); }
+.btn-ghost { border-width: 1.5px; }
+.btn-small { min-height: 48px; }
+.card { padding: 20px; }
+.header-actions { display: flex; align-items: center; gap: 10px; }
+.help-btn {
+  width: 48px; height: 48px; border-radius: 50%; cursor: pointer;
+  border: 1.5px solid #3b5484; background: rgba(16,32,61,.85);
+  color: var(--gold-bright); font-size: 1.25rem; font-weight: 800;
+}
+.help-btn:active { transform: scale(.95); }
+
+/* 今夜ヒーロー */
+.moon-wrap { width: 248px; height: 248px; }
+#moonCanvas { width: 248px; height: 248px; }
+.moon-where { margin: 8px 0 0; font-size: 1.45rem; font-weight: 800; color: var(--text); line-height: 1.4; }
+.moon-title { font-size: 1.15rem; }
+.stat-grid { grid-template-columns: repeat(2, 1fr); gap: 10px; }
+.stat { padding: 14px 8px; }
+.stat-label { font-size: .82rem; }
+.stat strong { font-size: 1.3rem; }
+.next-event-days { font-size: 1.05rem; padding: 10px 16px; }
+.next-event-name { font-size: 1.2rem; }
+.info-list dd { font-size: 1.05rem; }
+.compass { width: 196px; height: 196px; }
+.compass span { font-size: .95rem; }
+.compass-moon {
+  position: absolute; left: 50%; top: 50%; width: 34px; height: 34px;
+  margin: -17px 0 0 -17px; display: grid; place-items: center;
+  font-size: 1.25rem; color: var(--gold-bright);
+  text-shadow: 0 0 14px rgba(246,220,154,.95); pointer-events: none;
+}
+
+/* カメラ */
+.group-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 10px; }
+.group-tab {
+  min-height: 52px; border-radius: 14px; cursor: pointer; font: inherit;
+  border: 1.5px solid #3b5484; background: rgba(16,32,61,.85);
+  color: var(--muted); font-weight: 800; font-size: 1rem;
+}
+.group-tab.is-active { background: linear-gradient(180deg, var(--gold-bright), var(--gold)); color: #3a2c07; border-color: #c9a24f; }
+.chip-wrap { position: relative; }
+.chip-wrap::before, .chip-wrap::after {
+  content: ""; position: absolute; top: 0; bottom: 12px; width: 28px; z-index: 2; pointer-events: none;
+}
+.chip-wrap::before { left: 0; background: linear-gradient(90deg, var(--bg), transparent); }
+.chip-wrap::after { right: 0; background: linear-gradient(-90deg, var(--bg), transparent); }
+.chip { min-height: 48px; padding: 11px 18px; font-size: .95rem; }
+.chip.is-active { box-shadow: 0 0 0 2px rgba(246,220,154,.55), 0 4px 16px rgba(232,196,118,.3); }
+.guide-arrow { width: 84px; height: 84px; margin: -42px 0 0 -42px; font-size: 3.2rem; }
+.vf-guide { font-size: 1.35rem; font-weight: 800; }
+.vf-target { font-size: 1.35rem; }
+.vf-sub { font-size: .92rem; color: #c6d3e8; }
+.proximity { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+.proximity-track {
+  flex: 1 1 auto; height: 12px; border-radius: 999px; overflow: hidden;
+  background: rgba(255,255,255,.16); border: 1px solid rgba(246,220,154,.4);
+}
+.proximity-fill {
+  height: 100%; width: 0%; border-radius: 999px;
+  background: linear-gradient(90deg, #7fd1e8, var(--gold-bright));
+  transition: width .25s ease;
+}
+.viewfinder.is-locked .proximity-fill { background: linear-gradient(90deg, var(--gold), #ffe9ad); }
+.proximity-label { flex: 0 0 auto; font-weight: 800; color: var(--gold-bright); font-size: .92rem; min-width: 5.2em; text-align: right; }
+.viewfinder.is-locked .reticle-ring { transform: scale(1.12); }
+.reticle-ring { transition: box-shadow .25s, border-color .25s, transform .25s; }
+.permission-note { margin: 0 0 14px; color: var(--muted); font-size: .92rem; line-height: 1.65; }
+.btn.is-on { background: rgba(127,209,232,.16); border-color: var(--accent); color: var(--accent); }
+
+/* 検索・絞り込み */
+.search-box input {
+  width: 100%; min-height: 52px; border-radius: 14px; padding: 13px 16px;
+  border: 1.5px solid var(--border); background: rgba(7,20,43,.65); color: var(--text);
+}
+.filter-row { display: flex; gap: 8px; overflow-x: auto; padding: 12px 2px 14px; scrollbar-width: none; }
+.filter-row::-webkit-scrollbar { display: none; }
+.filter-chip {
+  flex: 0 0 auto; min-height: 48px; padding: 10px 18px; border-radius: 999px;
+  border: 1.5px solid #3b5484; background: rgba(16,32,61,.85);
+  color: var(--muted); font: inherit; font-weight: 800; cursor: pointer;
+}
+.filter-chip.is-active { background: linear-gradient(180deg, var(--gold-bright), var(--gold)); color: #3a2c07; border-color: #c9a24f; }
+.empty-state {
+  text-align: center; padding: 26px 18px; line-height: 1.7;
+  border: 1.5px dashed #3b5484; border-radius: var(--radius);
+  background: rgba(16,32,61,.5); margin-bottom: 14px;
+}
+.empty-state p { margin: 0 0 14px; color: var(--muted); }
+
+/* 星座 */
+.constellation-item { padding: 16px; min-height: 88px; }
+.constellation-thumb { flex-basis: 76px; width: 76px; height: 58px; }
+.constellation-name { display: block; font-size: 1.12rem; }
+.constellation-meta { display: block; font-size: .88rem; }
+.ease-stars { display: block; color: var(--gold); font-size: .85rem; margin-top: 3px; letter-spacing: .08em; }
+.ease-stars .ease-label { color: var(--muted); letter-spacing: 0; }
+.visibility { font-size: .8rem; padding: 7px 12px; white-space: nowrap; }
+.star-chart { height: 250px; }
+.find-steps { margin: 6px 0 0; padding-left: 1.5em; line-height: 1.75; }
+.find-steps li { margin-bottom: 8px; }
+.find-steps li::marker { color: var(--gold); font-weight: 800; }
+.glossary {
+  margin-top: 14px !important; padding: 12px 14px; border-radius: 12px;
+  background: rgba(7,20,43,.55); color: var(--muted); font-size: .9rem; line-height: 1.65;
+}
+.constellation-detail, .event-detail { font-size: 1rem; }
+
+/* イベント・記録 */
+.event-item { padding: 16px; min-height: 84px; }
+.event-days { font-size: 1.05rem; }
+.record-list { grid-template-columns: 1fr; }
+.record-stamp { flex-basis: 60px; width: 60px; height: 60px; font-size: 1.55rem; }
+.record-actions .btn { min-height: 48px; }
+
+/* ボトムナビ */
+.nav-item { font-size: .8rem; border-radius: 14px; margin: 6px 4px calc(6px + env(safe-area-inset-bottom)); min-height: 60px; }
+.bottom-nav { padding-bottom: 0; }
+.nav-icon { font-size: 1.45rem; }
+.nav-item.is-active { background: rgba(232,196,118,.14); box-shadow: inset 0 0 0 1.5px rgba(232,196,118,.55); }
+
+/* ヘルプ・トースト */
+.modal-backdrop {
+  position: fixed; inset: 0; z-index: 80; display: grid; place-items: end center;
+  background: rgba(2,7,17,.72); padding: 16px;
+}
+.modal-backdrop[hidden] { display: none; }
+.modal-card {
+  position: relative; width: 100%; max-width: 488px; max-height: 86dvh; overflow-y: auto;
+  background: linear-gradient(180deg, var(--card-2), var(--card));
+  border: 1px solid var(--border); border-radius: 22px; padding: 22px;
+  animation: screen-in .28s ease both;
+}
+.modal-card h3 { margin: 0 40px 14px 0; font-size: 1.3rem; color: var(--gold-bright); }
+.help-steps { margin: 0; padding-left: 1.5em; line-height: 1.7; }
+.help-steps li { margin-bottom: 14px; }
+.help-steps li::marker { color: var(--gold); font-weight: 800; font-size: 1.1rem; }
+.help-steps strong { display: block; font-size: 1.05rem; }
+.help-steps span { color: var(--muted); font-size: .95rem; }
+.app-toast {
+  position: fixed; left: 50%; transform: translateX(-50%);
+  bottom: calc(var(--nav-height) + 18px + env(safe-area-inset-bottom));
+  z-index: 90; width: calc(100% - 32px); max-width: 488px;
+  background: rgba(10,28,60,.97); border: 1.5px solid var(--gold);
+  color: var(--text); border-radius: 16px; padding: 15px 18px;
+  font-weight: 700; text-align: center; box-shadow: 0 10px 34px rgba(0,0,0,.5);
+  animation: screen-in .28s ease both;
+}
+.app-toast[hidden] { display: none; }
+@media (max-width: 380px) {
+  .moon-wrap, #moonCanvas { width: 216px; height: 216px; }
+  .constellation-item { flex-wrap: wrap; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .modal-card, .app-toast { animation: none; }
+  .proximity-fill, .reticle-ring { transition: none; }
+}
