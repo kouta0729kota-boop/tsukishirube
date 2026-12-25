@@ -36,9 +36,19 @@ function moonCoords(date) {
   const L = norm360(218.316 + 13.176396 * d) * RAD;  // 平均黄経
   const M = norm360(134.963 + 13.064993 * d) * RAD;  // 平均近点角
   const F = norm360(93.272 + 13.229350 * d) * RAD;   // 緯度引数
-  const lon = L + 6.289 * RAD * Math.sin(M);          // 黄経（主要項のみ）
+  const D = norm360(297.850 + 12.190749 * d) * RAD;   // 平均離角
+  const Ms = norm360(357.529 + 0.98560028 * d) * RAD; // 太陽の平均近点角
+  // 黄経（主要項＋大きな補正項。満月時刻が1時間程度の誤差に収まる）
+  const lon = L + (6.289 * Math.sin(M) + 1.274 * Math.sin(2 * D - M) +
+    0.658 * Math.sin(2 * D) + 0.214 * Math.sin(2 * M) -
+    0.186 * Math.sin(Ms) - 0.114 * Math.sin(2 * F)) * RAD;
   const lat = 5.128 * RAD * Math.sin(F);              // 黄緯
-  const distanceKm = 385001 - 20905 * Math.cos(M);
+  // 地球中心からの距離（主要項＋補正項。スーパー／マイクロ判定の目安に使う）
+  const distanceKm = 385000.56 - 20905.355 * Math.cos(M) -
+    3699.111 * Math.cos(2 * D - M) - 2955.968 * Math.cos(2 * D) -
+    569.925 * Math.cos(2 * M) + 246.158 * Math.cos(2 * D - 2 * M) -
+    152.138 * Math.cos(2 * D + M) - 170.733 * Math.cos(D) +
+    204.586 * Math.cos(M - 2 * D);
   return {
     ra: Math.atan2(
       Math.sin(lon) * Math.cos(OBLIQUITY) - Math.tan(lat) * Math.sin(OBLIQUITY),
@@ -449,10 +459,12 @@ function upcomingEvents(fromDate) {
 
   const full = nextPhaseMoment(from, 180);
   if (full) {
+    const info = fullMoonInfo(full);
     events.push({
-      key: "full-moon", type: "moon", icon: "🌕", name: "満月",
+      key: "full-moon", type: "moon", icon: "🌕",
+      name: "満月「" + info.name + "」",
       date: full, days: daysUntilDate(full, from),
-      desc: "月が太陽と反対側に来て、丸く輝く夜です。月明かりで星は見えにくくなりますが、月の模様や、月明かりに照らされた風景を楽しむのにぴったりです。カメラ画面の矢印で月の方角を探してみましょう。"
+      desc: info.origin + " 月が太陽と反対側に来て、丸く輝く夜です。月明かりで星は見えにくくなりますが、月の模様や、月明かりに照らされた風景を楽しむのにぴったりです。カメラ画面の矢印で月の方角を探してみましょう。詳しくは下の「特別な月」をご覧ください。"
     });
   }
   const newMoon = nextPhaseMoment(from, 0);
@@ -483,6 +495,134 @@ function upcomingEvents(fromDate) {
   return events.sort((a, b) => a.date - b.date);
 }
 
+
+/* ---------- 特別な月（満月の呼び名と特別判定） ---------- */
+/* 満月の呼び名は北米の先住民などに由来する伝統的な名前で、月の色が
+   変わるわけではありません（ピンクムーンも月がピンクになるのではありません）。
+   名前は満月が属する月（日本時間）で決め、日付は天文計算で求めます。 */
+const FULL_MOON_NAMES = [
+  { name: "ウルフムーン", english: "Wolf Moon",
+    origin: "冬の寒さの中、狼の遠吠えがよく聞こえた季節の満月です。",
+    highlight: "空気が澄んで月がくっきり見える季節。昇ってきたばかりの大きな月を眺めるのがおすすめです。" },
+  { name: "スノームーン", english: "Snow Moon",
+    origin: "雪が多く降る季節の満月です。",
+    highlight: "雪景色に月明かりが反射すると、夜でも明るく幻想的な風景になります。" },
+  { name: "ワームムーン", english: "Worm Moon",
+    origin: "暖かくなり、土の中の虫が動き出す頃の満月です。",
+    highlight: "春の訪れを告げる月。宵の空では春の星座たちと一緒に楽しめます。" },
+  { name: "ピンクムーン", english: "Pink Moon",
+    origin: "ピンクの花シバザクラ（フロックス）が咲く頃の満月です。月自体がピンク色になるわけではありません。",
+    highlight: "桜やシバザクラなど春の花と一緒に写真に収めるのにぴったりの季節です。" },
+  { name: "フラワームーン", english: "Flower Moon",
+    origin: "色とりどりの花が咲き誇る季節の満月です。",
+    highlight: "新緑と花の季節。夕方、東の空から昇る月を探してみましょう。" },
+  { name: "ストロベリームーン", english: "Strawberry Moon",
+    origin: "イチゴの収穫期の満月です。月が赤くなるわけではありません。",
+    highlight: "夏至に近い頃で、月は低めの空を通ります。地平線近くの大きな月が見どころです。" },
+  { name: "バックムーン", english: "Buck Moon",
+    origin: "雄鹿（バック）の角が生え替わり、大きく育つ頃の満月です。",
+    highlight: "夏の夜空に浮かぶ月。雲の切れ間から見えたらラッキーです。" },
+  { name: "スタージェンムーン", english: "Sturgeon Moon",
+    origin: "チョウザメ（スタージェン）漁の季節の満月です。",
+    highlight: "夏の終わりの月明かり。ペルセウス座流星群の頃と重なる年は、月を背にして流星を探しましょう。" },
+  { name: "コーンムーン", english: "Corn Moon",
+    origin: "トウモロコシの収穫期の満月です。",
+    highlight: "秋の澄んだ空でよく見えます。秋分に最も近い年はハーベストムーンとも呼ばれます。" },
+  { name: "ハンターズムーン", english: "Hunter's Moon",
+    origin: "冬に備えた狩りの季節の満月です。",
+    highlight: "日没後まもなく月が昇り、明るい夜が続きます。秋の星座探しの相棒です。" },
+  { name: "ビーバームーン", english: "Beaver Moon",
+    origin: "ビーバーが冬ごもりの巣作りを始める頃の満月です。",
+    highlight: "空気が澄み始める季節。月の模様（うさぎの餅つき）もはっきり見えます。" },
+  { name: "コールドムーン", english: "Cold Moon",
+    origin: "寒さが本格的になる季節の満月です。",
+    highlight: "一年で最も高く昇る満月の頃。冬の明るい星座たちと一緒に楽しめます。" }
+];
+
+/* 日本時間の年月日・時刻を取り出す（端末のタイムゾーンによらない） */
+function jstParts(date) {
+  const jst = new Date(date.getTime() + 9 * 3600000);
+  return {
+    year: jst.getUTCFullYear(), month: jst.getUTCMonth() + 1,
+    day: jst.getUTCDate(), hour: jst.getUTCHours(), minute: jst.getUTCMinutes()
+  };
+}
+
+/* スーパー／マイクロ判定の距離の目安（km）。公式の定義はなく、
+   資料によって境目は少しずれるため、アプリではこの目安で判定します。 */
+const SUPERMOON_MAX_KM = 367000;
+const MICROMOON_MIN_KM = 400000;
+
+/* 満月1回分の情報: 呼び名・距離・特別判定バッジ */
+function fullMoonInfo(date) {
+  const jst = jstParts(date);
+  const named = FULL_MOON_NAMES[jst.month - 1];
+  const distanceKm = moonCoords(date).distanceKm;
+  const badges = [];
+
+  if (distanceKm <= SUPERMOON_MAX_KM) {
+    badges.push({ key: "super", label: "スーパームーン",
+      desc: "地球に近く、いつもより大きく明るく見える満月です（距離の目安で判定しています）。" });
+  } else if (distanceKm >= MICROMOON_MIN_KM) {
+    badges.push({ key: "micro", label: "マイクロムーン",
+      desc: "地球から遠く、いつもより小さく見える満月です（距離の目安で判定しています）。" });
+  }
+
+  // ブルームーン: 同じ月（日本時間）の2回目の満月
+  const prev = nextPhaseMoment(new Date(date.getTime() - 40 * 86400000), 180);
+  if (prev && prev < new Date(date.getTime() - 86400000)) {
+    const prevJst = jstParts(prev);
+    if (prevJst.year === jst.year && prevJst.month === jst.month) {
+      badges.push({ key: "blue", label: "ブルームーン",
+        desc: "同じ月に2回ある満月の2回目です。月が青く見えるわけではありません。" });
+    }
+  }
+
+  // ハーベストムーン: 秋分（9月23日ごろ）に最も近い満月
+  const equinox = new Date(Date.UTC(jst.year, 8, 23, 0, 0, 0) - 9 * 3600000);
+  const beforeEq = nextPhaseMoment(new Date(equinox.getTime() - 20 * 86400000), 180);
+  const afterEq = beforeEq
+    ? nextPhaseMoment(new Date(beforeEq.getTime() + 86400000), 180) : null;
+  const candidates = [beforeEq, afterEq].filter(Boolean);
+  if (candidates.length) {
+    const closest = candidates.reduce((a, b) =>
+      Math.abs(a - equinox) <= Math.abs(b - equinox) ? a : b);
+    if (Math.abs(closest - date) < 86400000) {
+      badges.push({ key: "harvest", label: "ハーベストムーン",
+        desc: "秋分に最も近い満月で、収穫期の月明かりとして親しまれてきました。" });
+    }
+  }
+
+  return {
+    date: date, name: named.name, english: named.english,
+    origin: named.origin, highlight: named.highlight,
+    month: jst.month, distanceKm: distanceKm, badges: badges
+  };
+}
+
+/* これから count 回の満月（日付順） */
+function upcomingFullMoons(fromDate, count) {
+  const from = fromDate || new Date();
+  const list = [];
+  let cursor = from;
+  for (let i = 0; i < (count || 12); i++) {
+    const full = nextPhaseMoment(cursor, 180);
+    if (!full) break;
+    list.push(fullMoonInfo(full));
+    cursor = new Date(full.getTime() + 86400000);
+  }
+  return list;
+}
+
+/* いちばん近い満月（過ぎたばかりの満月も含む） */
+function nearestFullMoon(fromDate) {
+  const from = fromDate || new Date();
+  const next = nextPhaseMoment(from, 180);
+  const prev = nextPhaseMoment(new Date(from.getTime() - 40 * 86400000), 180);
+  let date = next;
+  if (prev && prev < from && (!next || (from - prev) < (next - from))) date = prev;
+  return date ? fullMoonInfo(date) : null;
+}
 
 /* カメラ案内の方向判定（方位差・高度差 → 案内文と端の矢印） */
 function guideDirection(dAz, dAlt, separation, below) {
@@ -524,7 +664,8 @@ if (typeof module !== "undefined" && module.exports) {
     moonRiseSet, nextPhaseMoment, quartersInMonth, directionName,
     moonPhaseName, CONSTELLATIONS, METEOR_SHOWERS, SEASON_EVENTS,
     nextAnnualDate, daysUntilDate, moonConditionFor, nextShowerPeak, upcomingEvents,
-    guideDirection
+    guideDirection, FULL_MOON_NAMES, jstParts, fullMoonInfo,
+    upcomingFullMoons, nearestFullMoon
   };
 }
 
@@ -552,7 +693,8 @@ const state = {
   constellationListScrollY: 0,
   eventFilter: "all",
   activeScreen: "tonight",
-  voiceOn: false, lastGuide: null, lastSpokenKey: "", lastSpokenAt: 0
+  voiceOn: false, lastGuide: null, lastSpokenKey: "", lastSpokenAt: 0,
+  specialMoonsCache: [], specialMoonDetailTime: null
 };
 
 function escapeHtml(s) {
@@ -567,6 +709,22 @@ function fmtDateTime(d) { return fmtDate(d) + " " + fmtTime(d); }
 function fmtDateYear(d) {
   const now = new Date();
   return (d.getFullYear() !== now.getFullYear() ? d.getFullYear() + "年" : "") + fmtDate(d);
+}
+function fmtJstDateTime(d) {
+  const p = jstParts(d);
+  const nowYear = jstParts(new Date()).year;
+  return (p.year !== nowYear ? p.year + "年" : "") + p.month + "月" + p.day + "日 " +
+    pad2(p.hour) + ":" + pad2(p.minute) + "ごろ";
+}
+function jstDaysUntil(targetDate, fromDate) {
+  const a = jstParts(targetDate), b = jstParts(fromDate || new Date());
+  return Math.round((Date.UTC(a.year, a.month - 1, a.day) -
+    Date.UTC(b.year, b.month - 1, b.day)) / 86400000);
+}
+function moonBadgesHtml(info) {
+  return info.badges.map((b) =>
+    '<span class="moon-badge is-' + b.key + '">' + escapeHtml(b.label) + "</span>"
+  ).join("");
 }
 function daysLabel(days) {
   if (days <= 0) return "今日";
@@ -653,7 +811,7 @@ function showScreen(name) {
   window.scrollTo(0, 0);
   if (name === "camera") updateGuide();
   if (name === "constellations") renderConstellations();
-  if (name === "calendar") renderEvents();
+  if (name === "calendar") { renderEvents(); renderSpecialMoons(); }
 }
 document.querySelectorAll(".nav-item").forEach((el) => {
   el.addEventListener("click", () => showScreen(el.dataset.screen));
@@ -687,6 +845,31 @@ function locate(manual) {
 $("btnLocate").addEventListener("click", () => locate(true));
 
 /* ---------- 今夜 ---------- */
+/* 次の満月カード（満月の前後1日ほどは「今夜は○○ムーン」と目立たせる） */
+function renderFullMoonCard(now) {
+  const card = $("fullMoonCard");
+  if (!card) return;
+  const nearest = nearestFullMoon(now);
+  if (!nearest) { card.hidden = true; return; }
+  card.hidden = false;
+  const diffMs = nearest.date - now;
+  const isTonight = Math.abs(diffMs) <= 36 * 3600000;
+  const nextInfo = diffMs >= 0 ? nearest
+    : (upcomingFullMoons(now, 1)[0] || nearest);
+  const info = isTonight ? nearest : nextInfo;
+  card.classList.toggle("is-tonight", isTonight);
+  card.dataset.fullMoonTime = String(info.date.getTime());
+  $("fullMoonKicker").textContent = isTonight
+    ? "🌕 今夜は満月です" : "🌕 次の満月";
+  $("fullMoonName").textContent = isTonight
+    ? "今夜は" + info.name : info.name;
+  const days = jstDaysUntil(info.date, now);
+  $("fullMoonMeta").textContent = fmtJstDateTime(info.date) + "（日本時間）・" +
+    (days <= 0 ? "今日" : days === 1 ? "明日" : "あと" + days + "日") +
+    "・地球から約" + Math.round(info.distanceKm).toLocaleString("ja-JP") + " km";
+  $("fullMoonOrigin").textContent = info.origin;
+  $("fullMoonBadges").innerHTML = moonBadgesHtml(info);
+}
 function renderTonight() {
   renderNextEvent();
   const now = new Date();
@@ -716,10 +899,13 @@ function renderTonight() {
     directionName(moonPosition(rs.set, state.lat, state.lon).azimuth) + "）" : "この日はありません";
   if (full) {
     const days = Math.max(0, Math.round((full - now) / 86400000));
-    $("infoFullMoon").textContent = fmtDateTime(full) + "（あと約" + days + "日）";
+    const info = fullMoonInfo(full);
+    $("infoFullMoon").textContent = info.name + " " + fmtJstDateTime(full) +
+      "（あと約" + days + "日）";
   } else {
     $("infoFullMoon").textContent = "—";
   }
+  renderFullMoonCard(now);
   $("infoDistance").textContent = "約" + Math.round(pos.distanceKm / 1000) * 1000 + " km";
   $("compassNeedle").style.transform =
     "translateY(-100%) rotate(" + pos.azimuth + "deg)";
@@ -740,6 +926,14 @@ $("btnGoCamera").addEventListener("click", () => {
   setTarget("moon");
   showScreen("camera");
 });
+const fullMoonCardEl = $("fullMoonCard");
+if (fullMoonCardEl) {
+  fullMoonCardEl.addEventListener("click", () => {
+    const time = Number(fullMoonCardEl.dataset.fullMoonTime);
+    showScreen("calendar");
+    if (time) openSpecialMoonDetail(time);
+  });
+}
 
 /* ---------- カメラ／案内 ---------- */
 function targetInfo(id) {
@@ -1474,6 +1668,87 @@ $("btnEventCamera").addEventListener("click", () => {
   showScreen("camera");
 });
 
+/* ---------- 特別な月（こよみ） ---------- */
+function renderSpecialMoons() {
+  const listEl = $("specialMoonList");
+  if (!listEl) return;
+  const now = new Date();
+  const moons = upcomingFullMoons(now, 12);
+  state.specialMoonsCache = moons;
+  listEl.innerHTML = moons.map((info) => {
+    const days = jstDaysUntil(info.date, now);
+    return '<button type="button" class="special-moon-item" data-full-moon-time="' +
+      info.date.getTime() + '" aria-label="' + escapeHtml(info.name) + 'の解説を開く">' +
+      '<span class="special-moon-icon" aria-hidden="true">🌕</span>' +
+      '<span class="special-moon-main">' +
+        '<span class="special-moon-name">' + escapeHtml(info.name) +
+          ' <span class="special-moon-english">' + escapeHtml(info.english) + "</span></span>" +
+        '<span class="special-moon-meta">' + fmtJstDateTime(info.date) +
+          "・地球から約" + Math.round(info.distanceKm).toLocaleString("ja-JP") + " km</span>" +
+        '<span class="special-moon-origin">' + escapeHtml(info.origin) + "</span>" +
+        (info.badges.length
+          ? '<span class="moon-badges">' + moonBadgesHtml(info) + "</span>" : "") +
+      "</span>" +
+      '<span class="special-moon-side">' +
+        '<span class="event-days">' + daysLabel(Math.max(0, days)) + "</span>" +
+        '<span class="special-moon-more">解説 ›</span>' +
+      "</span>" +
+    "</button>";
+  }).join("");
+  listEl.querySelectorAll(".special-moon-item").forEach((el) => {
+    el.addEventListener("click", () =>
+      openSpecialMoonDetail(Number(el.dataset.fullMoonTime)));
+  });
+  if (state.specialMoonDetailTime && !$("specialMoonDetail").hidden) {
+    openSpecialMoonDetail(state.specialMoonDetailTime, true);
+  }
+}
+function openSpecialMoonDetail(time, keepScroll) {
+  let info = state.specialMoonsCache.find((x) => x.date.getTime() === time);
+  if (!info) info = fullMoonInfo(new Date(time));
+  state.specialMoonDetailTime = time;
+  const now = new Date();
+  const days = jstDaysUntil(info.date, now);
+  $("specialMoonDetailName").textContent = "🌕 " + info.name;
+  $("specialMoonDetailMeta").textContent = info.english + "・" +
+    fmtJstDateTime(info.date) + "（日本時間）・" +
+    (days < 0 ? Math.abs(days) + "日前" : daysLabel(days));
+  $("specialMoonDetailBadges").innerHTML = moonBadgesHtml(info);
+  const rows = [
+    ["満月の時刻", fmtJstDateTime(info.date) + "（日本時間・計算による目安）"],
+    ["地球からの距離", "約" + Math.round(info.distanceKm).toLocaleString("ja-JP") + " km"]
+  ];
+  info.badges.forEach((b) => rows.push([b.label, b.desc]));
+  $("specialMoonDetailInfo").innerHTML = rows.map(([dt, dd]) =>
+    "<div><dt>" + escapeHtml(dt) + "</dt><dd>" + escapeHtml(dd) + "</dd></div>").join("");
+  $("specialMoonDetailOrigin").textContent = info.origin +
+    " 満月の呼び名は北米の先住民などに由来する伝統的な名前で、月の色が変わるわけではありません。";
+  $("specialMoonDetailHighlight").textContent = info.highlight +
+    " 満月は日没ごろ東の空から昇ります。当日はカメラ画面の矢印で月の方角を探してみましょう。";
+  $("specialMoonList").hidden = true;
+  $("specialMoonDetail").hidden = false;
+  if (!keepScroll) {
+    const detail = $("specialMoonDetail");
+    if (detail.scrollIntoView) detail.scrollIntoView({ block: "start" });
+  }
+}
+const btnCloseSpecialMoon = $("btnCloseSpecialMoon");
+if (btnCloseSpecialMoon) {
+  btnCloseSpecialMoon.addEventListener("click", () => {
+    state.specialMoonDetailTime = null;
+    $("specialMoonDetail").hidden = true;
+    $("specialMoonList").hidden = false;
+    renderSpecialMoons();
+  });
+}
+const btnSpecialMoonCamera = $("btnSpecialMoonCamera");
+if (btnSpecialMoonCamera) {
+  btnSpecialMoonCamera.addEventListener("click", () => {
+    setTarget("moon");
+    showScreen("camera");
+  });
+}
+
 /* ---------- こよみ ---------- */
 function renderCalendar() {
   const { year, month } = state.calendarCursor;
@@ -1659,6 +1934,7 @@ renderTonight();
 renderConstellations();
 renderEvents();
 renderCalendar();
+renderSpecialMoons();
 renderRecords();
 resetDemoView();
 updateGuide();

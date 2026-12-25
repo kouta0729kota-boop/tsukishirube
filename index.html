@@ -81,6 +81,15 @@
       <button class="btn btn-primary btn-wide" id="btnGoCamera" type="button">カメラで月を探す →</button>
     </section>
 
+    <button type="button" class="card full-moon-card" id="fullMoonCard">
+      <span class="label" id="fullMoonKicker">🌕 次の満月</span>
+      <span class="full-moon-name" id="fullMoonName">計算中…</span>
+      <span class="muted small full-moon-meta" id="fullMoonMeta"></span>
+      <span class="full-moon-origin" id="fullMoonOrigin"></span>
+      <span class="moon-badges" id="fullMoonBadges"></span>
+      <span class="full-moon-more">特別な月の一覧を見る ›</span>
+    </button>
+
     <section class="card">
       <h3 class="card-title">月の出入り・次の満月</h3>
       <dl class="info-list">
@@ -257,6 +266,25 @@
         <button class="btn btn-primary btn-wide" id="btnEventCamera" type="button" hidden>放射点をカメラで探す →</button>
       </section>
     </section>
+
+    <section class="special-moons-block" aria-label="特別な月">
+      <h3 class="section-title">特別な月</h3>
+      <p class="muted small events-note">ピンクムーンやストロベリームーンなど、満月には月ごとの呼び名があります。北米の先住民などに由来する伝統的な名前で、月の色が変わるわけではありません。これから12回の満月を日付順に並べています。カードをタップすると由来と見どころが見られます。スーパームーン／マイクロムーンは地球からの距離の目安で判定しているため、資料によって境目が少しずれることがあります。</p>
+      <div id="specialMoonList" class="special-moon-list"></div>
+      <section class="card event-detail" id="specialMoonDetail" hidden>
+        <button class="btn btn-ghost btn-small" id="btnCloseSpecialMoon" type="button">← 特別な月の一覧に戻る</button>
+        <h3 class="detail-title" id="specialMoonDetailName">—</h3>
+        <p class="muted small" id="specialMoonDetailMeta">—</p>
+        <p class="moon-badges" id="specialMoonDetailBadges"></p>
+        <dl class="info-list" id="specialMoonDetailInfo"></dl>
+        <h4 class="detail-heading">名前の由来</h4>
+        <p id="specialMoonDetailOrigin"></p>
+        <h4 class="detail-heading">見どころ</h4>
+        <p id="specialMoonDetailHighlight"></p>
+        <button class="btn btn-primary btn-wide" id="btnSpecialMoonCamera" type="button">カメラで月を探す →</button>
+      </section>
+    </section>
+
     <section class="card">
       <div class="calendar-head">
         <button class="btn btn-ghost btn-small" id="btnPrevMonth" type="button" aria-label="前の月">‹</button>
