@@ -514,6 +514,7 @@ const state = {
   targetGroup: "moon",
   constellationFilter: "all",
   constellationQuery: "",
+  constellationListScrollY: 0,
   eventFilter: "all"
 };
 
@@ -1143,8 +1144,9 @@ function renderConstellations() {
   if (empty) empty.hidden = items.length > 0;
   $("constellationList").innerHTML = items.map(({ c, pos }) => {
     const v = visibilityOf(pos.altitude);
-    return '<button type="button" class="constellation-item" data-id="' + c.id + '">' +
-      '<span class="constellation-thumb">' + starChartSvg(c) + "</span>" +
+    return '<button type="button" class="constellation-item" data-id="' + c.id +
+      '" aria-label="' + escapeHtml(c.name) + 'の解説を開く">' +
+      '<span class="constellation-thumb" aria-hidden="true">' + starChartSvg(c) + "</span>" +
       '<span class="constellation-main">' +
         '<span class="constellation-name">' + escapeHtml(c.name) + "</span>" +
         '<span class="constellation-meta">' + escapeHtml(c.season) + "・" +
@@ -1152,7 +1154,13 @@ function renderConstellations() {
         '<span class="ease-stars" aria-label="探しやすさ' + (CONSTELLATION_EASE[c.id] || 2) + '">' +
           easeStars(c.id) + ' <span class="ease-label">探しやすさ</span></span>' +
       "</span>" +
-      '<span class="visibility ' + v.cls + '">' + v.label + "</span>" +
+      '<span class="constellation-side">' +
+        '<span class="visibility ' + v.cls + '">' + v.label + "</span>" +
+        '<span class="constellation-open" aria-hidden="true">' +
+          '<span class="constellation-open-label">解説</span>' +
+          '<span class="constellation-chevron">›</span>' +
+        "</span>" +
+      "</span>" +
     "</button>";
   }).join("");
   $("constellationList").querySelectorAll(".constellation-item").forEach((el) => {
@@ -1188,6 +1196,10 @@ if (btnResetConstellationFilter) {
 function openConstellation(id) {
   const c = CONSTELLATIONS.find((x) => x.id === id);
   if (!c) return;
+  // 一覧へ戻ったとき元の位置近くに戻れるよう、開く前のスクロール位置を覚える
+  if ($("constellationDetail").hidden) {
+    state.constellationListScrollY = window.scrollY || 0;
+  }
   state.detailId = id;
   const now = new Date();
   const pos = starPosition(c.ra, c.dec, now, state.lat, state.lon);
@@ -1205,14 +1217,39 @@ function openConstellation(id) {
     "<li>" + escapeHtml(t) + "。</li>").join("");
   $("detailMyth").textContent = c.myth;
   $("constellationList").hidden = true;
-  $("constellationDetail").hidden = false;
-  window.scrollTo(0, 0);
+  const detail = $("constellationDetail");
+  detail.hidden = false;
+  // 検索・絞り込みの下にある詳細の先頭へ移動する
+  if (typeof detail.scrollIntoView === "function") {
+    detail.scrollIntoView({ block: "start" });
+  } else {
+    window.scrollTo(0, 0);
+  }
+  const btnBack = $("btnCloseDetail");
+  if (btnBack && typeof btnBack.focus === "function") {
+    try { btnBack.focus({ preventScroll: true }); } catch (e) { /* 古いブラウザでは無視 */ }
+  }
 }
-$("btnCloseDetail").addEventListener("click", () => {
+function closeConstellationDetail() {
+  const returnId = state.detailId;
   $("constellationDetail").hidden = true;
   $("constellationList").hidden = false;
   renderConstellations();
-});
+  // 開く前に見ていた一覧の位置近くへ戻す
+  window.scrollTo(0, state.constellationListScrollY || 0);
+  if (returnId) {
+    const card = $("constellationList").querySelector(
+      '.constellation-item[data-id="' + returnId + '"]');
+    if (card && typeof card.focus === "function") {
+      try { card.focus({ preventScroll: true }); } catch (e) { /* 古いブラウザでは無視 */ }
+    }
+  }
+}
+$("btnCloseDetail").addEventListener("click", closeConstellationDetail);
+const btnCloseDetailBottom = $("btnCloseDetailBottom");
+if (btnCloseDetailBottom) {
+  btnCloseDetailBottom.addEventListener("click", closeConstellationDetail);
+}
 function goDetailCamera() {
   if (state.detailId) setTarget(state.detailId);
   showScreen("camera");
@@ -1661,6 +1698,9 @@ if (typeof document !== "undefined") {
     const btnUpdateClose = document.getElementById("btnUpdateClose");
     let waitingWorker = null;
     let reloadingForUpdate = false;
+    // 初回インストール時の controllerchange では再読み込みしない
+    const hadController = "serviceWorker" in navigator &&
+      !!navigator.serviceWorker.controller;
 
     function showUpdateToast(worker) {
       waitingWorker = worker;
@@ -1709,7 +1749,8 @@ if (typeof document !== "undefined") {
           .catch(() => { /* 登録できなくても通常のWebページとして動く */ });
 
         navigator.serviceWorker.addEventListener("controllerchange", () => {
-          if (reloadingForUpdate) return;
+          // 新しい版が有効になったら自動で再読み込みして新UIに切り替える
+          if (!hadController || reloadingForUpdate) return;
           reloadingForUpdate = true;
           window.location.reload();
         });

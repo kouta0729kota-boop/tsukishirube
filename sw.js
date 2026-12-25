@@ -1,13 +1,16 @@
 /* つきしるべ Service Worker
    - アプリシェル（HTML/CSS/JS/アイコン）をキャッシュしてオフライン起動できるようにする
-   - 戦略: stale-while-revalidate（まずキャッシュを返し、裏で最新版を取得して次回に反映）
-   - 新しいService Workerが待機状態になったら、画面側が「新しい版があります」を出して
-     ユーザーの操作（SKIP_WAITING）で切り替える
+   - 更新が滞らないよう、新しい版は install 直後に skipWaiting で有効化し、
+     activate で clients.claim して開いている画面も新しい版の管理下に入れる。
+     画面側は controllerchange で自動再読み込みするので、更新通知ボタンは
+     待機中の版が残った場合の予備として置いてある。
+   - HTML/CSS/JS はネットワーク優先（取れたら最新版、失敗したらキャッシュ）。
+     アイコン等は stale-while-revalidate。
    ファイルを更新したら CACHE_VERSION を上げてください（古いキャッシュが掃除されます）。
 */
 "use strict";
 
-const CACHE_VERSION = "v2";
+const CACHE_VERSION = "v3";
 const CACHE_NAME = "tsukishirube-" + CACHE_VERSION;
 
 const APP_SHELL = [
@@ -26,10 +29,17 @@ const APP_SHELL = [
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME)
-      .then((cache) => cache.addAll(APP_SHELL))
-      .catch(() => { /* 一部失敗してもインストール自体は続行する */ })
+      .then((cache) => Promise.all(APP_SHELL.map((url) =>
+        // HTTPキャッシュの古いファイルではなく、最新版を取りに行く
+        fetch(new Request(url, { cache: "reload" }))
+          .then((response) => {
+            if (response && response.ok) return cache.put(url, response);
+            return undefined;
+          })
+          .catch(() => { /* 一部失敗してもインストール自体は続行する */ })
+      )))
+      .then(() => self.skipWaiting())
   );
-  // ここでは skipWaiting しない。更新時は画面の通知ボタンから切り替える。
 });
 
 self.addEventListener("activate", (event) => {
@@ -48,6 +58,21 @@ self.addEventListener("message", (event) => {
   }
 });
 
+function networkFirst(event, cacheKey) {
+  const request = event.request;
+  event.respondWith(
+    fetch(request)
+      .then((response) => {
+        if (response && response.ok) {
+          const copy = response.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(cacheKey || request, copy));
+        }
+        return response;
+      })
+      .catch(() => caches.match(cacheKey || request, { ignoreSearch: true }))
+  );
+}
+
 self.addEventListener("fetch", (event) => {
   const request = event.request;
   if (request.method !== "GET") return;
@@ -57,19 +82,17 @@ self.addEventListener("fetch", (event) => {
 
   // ページ遷移: ネットワーク優先、失敗したらキャッシュの index.html（オフライン起動）
   if (request.mode === "navigate") {
-    event.respondWith(
-      fetch(request)
-        .then((response) => {
-          const copy = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put("./index.html", copy));
-          return response;
-        })
-        .catch(() => caches.match("./index.html", { ignoreSearch: true }))
-    );
+    networkFirst(event, "./index.html");
     return;
   }
 
-  // 静的ファイル: stale-while-revalidate
+  // HTML/CSS/JS/マニフェスト: ネットワーク優先で古いUIが残らないようにする
+  if (/\.(?:html|css|js|webmanifest)$/.test(url.pathname)) {
+    networkFirst(event);
+    return;
+  }
+
+  // アイコン等の静的ファイル: stale-while-revalidate
   event.respondWith(
     caches.match(request, { ignoreSearch: true }).then((cached) => {
       const network = fetch(request)

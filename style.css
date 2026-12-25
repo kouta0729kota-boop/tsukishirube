@@ -683,3 +683,69 @@ body { font-size: 16px; line-height: 1.65; }
   .modal-card, .app-toast { animation: none; }
   .proximity-fill, .reticle-ring { transition: none; }
 }
+
+/* ---------- 星座カード：タップできると分かる形（末尾で明示し旧定義に勝たせる） ---------- */
+.tap-hint {
+  margin: 0 2px 10px; color: var(--gold-bright);
+  font-size: .92rem; font-weight: 700;
+}
+.constellation-item {
+  display: flex !important; flex-wrap: nowrap !important;
+  align-items: center; gap: 12px;
+  min-height: 96px; padding: 15px 14px;
+  border: 1.5px solid #35507f;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: rgba(232, 196, 118, .25);
+  transition: transform .12s ease, background .12s ease, border-color .12s ease;
+}
+.constellation-item:active {
+  transform: scale(.982);
+  border-color: var(--gold);
+  background: linear-gradient(180deg, #1d3460, #142a50);
+}
+.constellation-item:focus-visible {
+  outline: 3px solid var(--gold-bright); outline-offset: 2px;
+}
+.constellation-main {
+  display: flex !important; flex-direction: column; justify-content: center;
+  gap: 3px; flex: 1 1 auto; min-width: 0; text-align: left;
+}
+.constellation-name {
+  display: block !important; font-size: 1.16rem; font-weight: 800;
+  line-height: 1.3; overflow-wrap: anywhere;
+}
+.constellation-meta {
+  display: block !important; margin-top: 0;
+  color: var(--muted); font-size: .9rem; line-height: 1.5;
+}
+.ease-stars {
+  display: block !important; margin-top: 1px;
+  color: var(--gold); font-size: .88rem; line-height: 1.4;
+}
+.constellation-side {
+  display: flex !important; flex-direction: column;
+  align-items: flex-end; justify-content: space-between;
+  gap: 12px; flex: 0 0 auto; align-self: stretch; padding: 1px 0;
+}
+.constellation-side .visibility { white-space: nowrap; }
+.constellation-open {
+  display: inline-flex !important; align-items: center; gap: 1px;
+  color: var(--gold-bright); font-weight: 800; font-size: .95rem; line-height: 1;
+}
+.constellation-chevron { font-size: 1.55rem; line-height: .8; font-weight: 700; }
+.constellation-detail { scroll-margin-top: calc(10px + env(safe-area-inset-top)); }
+.btn-back {
+  min-height: 52px; padding: 12px 20px;
+  font-size: 1rem; font-weight: 800; border-width: 1.5px;
+}
+@media (max-width: 380px) {
+  .constellation-item { gap: 10px; padding: 14px 12px; }
+  .constellation-thumb { flex-basis: 62px; width: 62px; height: 50px; }
+  .constellation-side .visibility { font-size: .72rem; padding: 6px 9px; }
+  .constellation-name { font-size: 1.08rem; }
+  .constellation-meta { font-size: .85rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .constellation-item { transition: none; }
+  .constellation-item:active { transform: none; }
+}

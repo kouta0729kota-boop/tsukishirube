@@ -192,6 +192,7 @@
       <button type="button" class="filter-chip" data-filter="秋">秋</button>
       <button type="button" class="filter-chip" data-filter="冬">冬</button>
     </div>
+    <p class="tap-hint">星座のカードをタップすると、解説が開きます。</p>
     <div id="constellationList" class="constellation-list"></div>
     <div class="empty-state" id="constellationEmpty" hidden>
       <p>見つかりませんでした。検索の言葉を短くするか、絞り込みを「すべて」に戻してみてください。</p>
@@ -199,7 +200,7 @@
     </div>
 
     <section class="card constellation-detail" id="constellationDetail" hidden>
-      <button class="btn btn-ghost btn-small" id="btnCloseDetail" type="button">← 一覧に戻る</button>
+      <button class="btn btn-ghost btn-back" id="btnCloseDetail" type="button">← 星座の一覧に戻る</button>
       <h3 class="detail-title" id="detailName">—</h3>
       <p class="muted small" id="detailMeta">—</p>
       <div class="star-chart" id="detailChart" aria-label="星図"></div>
@@ -215,6 +216,7 @@
       <h4 class="detail-heading">神話・解説</h4>
       <p id="detailMyth"></p>
       <button class="btn btn-primary btn-wide" id="btnDetailCamera" type="button">カメラで探す →</button>
+      <button class="btn btn-ghost btn-wide btn-back" id="btnCloseDetailBottom" type="button">← 星座の一覧に戻る</button>
     </section>
   </main>
 
