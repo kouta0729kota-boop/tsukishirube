@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#07142b">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="つきしるべ">
+<meta name="format-detection" content="telephone=no">
+<title>つきしるべ｜月と星座の案内</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png" type="image/png" sizes="192x192">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png" sizes="180x180">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<!-- 起動スプラッシュ（すぐ消えます） -->
+<div class="splash" id="splash" aria-hidden="true">
+  <div class="splash-moon">☾</div>
+  <p class="splash-title">つきしるべ</p>
+  <p class="splash-sub">月と星座の案内</p>
+</div>
+<div class="app" id="app">
+
+  <!-- ============ 今夜 ============ -->
+  <main class="screen is-active" id="screen-tonight" aria-label="今夜">
+    <header class="app-header">
+      <div>
+        <p class="eyebrow">TSUKISHIRUBE</p>
+        <h1>つきしるべ</h1>
+      </div>
+      <div class="header-moon" aria-hidden="true">☾</div>
+    </header>
+
+    <button type="button" class="card next-event-card" id="nextEventCard">
+      <span class="next-event-icon" id="nextEventIcon" aria-hidden="true">☄</span>
+      <span class="next-event-main">
+        <span class="label">次の天文イベント</span>
+        <span class="next-event-name" id="nextEventName">計算中…</span>
+        <span class="muted small" id="nextEventMeta"></span>
+      </span>
+      <span class="next-event-days" id="nextEventDays"></span>
+    </button>
+
+    <!-- アプリとしてインストール案内（条件を満たすときだけJSが表示） -->
+    <section class="card install-card" id="installCard" hidden>
+      <button type="button" class="install-close" id="btnInstallClose" aria-label="この案内を閉じる">×</button>
+      <p class="label">アプリとして使えます</p>
+      <h3 class="install-title">ホーム画面に追加して、全画面で開けます</h3>
+      <p class="muted small" id="installGuide">インストールすると、ホーム画面のアイコンからアプリのように起動でき、オフラインでも月の計算・星座・こよみ・記録が使えます。</p>
+      <button type="button" class="btn btn-primary btn-wide" id="btnInstall" hidden>アプリとしてインストール</button>
+    </section>
+
+    <section class="card location-card">
+      <div class="location-text">
+        <p class="label">観測地</p>
+        <p class="location-name" id="locationName">東京（初期表示）</p>
+        <p class="muted small" id="locationDetail">緯度 35.68 / 経度 139.77・現在地を取得すると切り替わります</p>
+      </div>
+      <button class="btn btn-ghost" id="btnLocate" type="button">現在地を取得</button>
+    </section>
+
+    <section class="card hero-card">
+      <p class="muted small" id="tonightDate">—</p>
+      <div class="moon-wrap">
+        <canvas id="moonCanvas" width="220" height="220" aria-label="今夜の月の形"></canvas>
+        <div class="moon-glow" aria-hidden="true"></div>
+      </div>
+      <h2 class="moon-title" id="moonName">—</h2>
+      <p class="muted" id="moonSummary">計算中…</p>
+      <div class="stat-grid">
+        <div class="stat"><span class="stat-label">月齢</span><strong id="statAge">—</strong></div>
+        <div class="stat"><span class="stat-label">輝面比</span><strong id="statIllum">—</strong></div>
+        <div class="stat"><span class="stat-label">方位</span><strong id="statAz">—</strong></div>
+        <div class="stat"><span class="stat-label">高度</span><strong id="statAlt">—</strong></div>
+      </div>
+      <button class="btn btn-primary btn-wide" id="btnGoCamera" type="button">カメラで月を探す →</button>
+    </section>
+
+    <section class="card">
+      <h3 class="card-title">月の出入り・次の満月</h3>
+      <dl class="info-list">
+        <div><dt>月の出</dt><dd id="infoMoonrise">—</dd></div>
+        <div><dt>月の入り</dt><dd id="infoMoonset">—</dd></div>
+        <div><dt>次の満月</dt><dd id="infoFullMoon">—</dd></div>
+        <div><dt>地球からの距離</dt><dd id="infoDistance">—</dd></div>
+      </dl>
+      <p class="muted small">方位は真北を0°として時計回り。高度は地平線から見上げる角度です。計算は簡易天文計算による目安です。</p>
+    </section>
+
+    <section class="card compass-card">
+      <h3 class="card-title">月はどちらの空？</h3>
+      <div class="compass" aria-hidden="true">
+        <span class="compass-n">北</span><span class="compass-e">東</span>
+        <span class="compass-s">南</span><span class="compass-w">西</span>
+        <div class="compass-needle" id="compassNeedle"></div>
+        <div class="compass-center">☾</div>
+      </div>
+      <p class="muted" id="compassText">—</p>
+    </section>
+  </main>
+
+  <!-- ============ カメラ ============ -->
+  <main class="screen" id="screen-camera" aria-label="カメラ">
+    <header class="screen-header">
+      <h2>カメラで探す</h2>
+      <p class="muted small">矢印の向きへスマホを向けると、月や星座、流星群の放射点へ案内します。</p>
+    </header>
+
+    <div class="chip-row" id="targetChips" role="tablist" aria-label="探す目標"></div>
+
+    <section class="viewfinder" id="viewfinder">
+      <video id="cameraVideo" autoplay playsinline muted></video>
+      <canvas id="starCanvas" width="720" height="960" aria-hidden="true"></canvas>
+      <div class="vf-shade" aria-hidden="true"></div>
+
+      <div class="target-marker" id="targetMarker" aria-hidden="true"><span id="targetMarkerIcon">☾</span></div>
+
+      <div class="reticle" aria-hidden="true">
+        <span class="reticle-ring"></span>
+        <span class="reticle-dot"></span>
+      </div>
+
+      <div class="guide-arrow" id="guideArrow" aria-hidden="true">➤</div>
+
+      <div class="vf-top">
+        <span class="vf-badge" id="vfModeBadge">デモモード</span>
+        <span class="vf-badge vf-badge-dim" id="vfHeadingBadge">向き —</span>
+      </div>
+
+      <div class="vf-bottom">
+        <p class="vf-target" id="vfTargetName">月</p>
+        <p class="vf-guide" id="vfGuide">計算中…</p>
+        <p class="vf-sub" id="vfSub"></p>
+      </div>
+
+      <div class="lock-panel" id="lockPanel" hidden>
+        <p class="lock-title">✦ ロックオン！見つけました</p>
+        <div class="lock-row">
+          <input id="lockMemo" type="text" placeholder="メモ（例：帰り道で見えた）" maxlength="80">
+          <button class="btn btn-primary" id="btnSaveStamp" type="button">記録に残す</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="card camera-controls">
+      <div class="btn-row">
+        <button class="btn btn-primary" id="btnCamera" type="button">カメラ開始</button>
+        <button class="btn btn-ghost" id="btnCompass" type="button">コンパス開始</button>
+        <button class="btn btn-ghost" id="btnDemo" type="button">デモに戻す</button>
+      </div>
+      <p class="muted small" id="cameraStatus">カメラやコンパスが使えない場所・昼間は、星空のデモモードで試せます。画面をドラッグするか、下のスライダーで向きを変えてください。</p>
+      <div class="slider-block" id="demoSliders">
+        <label>向き（方位）<span id="headingVal">180°</span>
+          <input id="headingSlider" type="range" min="0" max="359" step="1" value="180">
+        </label>
+        <label>見上げる角度（高度）<span id="pitchVal">20°</span>
+          <input id="pitchSlider" type="range" min="-10" max="90" step="1" value="20">
+        </label>
+      </div>
+    </section>
+  </main>
+
+  <!-- ============ 星座 ============ -->
+  <main class="screen" id="screen-constellations" aria-label="星座">
+    <header class="screen-header">
+      <h2>星座の解説</h2>
+      <p class="muted small" id="constellationSub">今夜、高度の高い順に並んでいます。</p>
+    </header>
+    <div id="constellationList" class="constellation-list"></div>
+
+    <section class="card constellation-detail" id="constellationDetail" hidden>
+      <button class="btn btn-ghost btn-small" id="btnCloseDetail" type="button">← 一覧に戻る</button>
+      <h3 class="detail-title" id="detailName">—</h3>
+      <p class="muted small" id="detailMeta">—</p>
+      <div class="star-chart" id="detailChart" aria-label="星図"></div>
+      <dl class="info-list">
+        <div><dt>今の位置</dt><dd id="detailPosition">—</dd></div>
+        <div><dt>見える季節</dt><dd id="detailSeason">—</dd></div>
+        <div><dt>主な星</dt><dd id="detailStars">—</dd></div>
+      </dl>
+      <h4 class="detail-heading">探し方</h4>
+      <p id="detailFind"></p>
+      <h4 class="detail-heading">神話・解説</h4>
+      <p id="detailMyth"></p>
+      <button class="btn btn-primary btn-wide" id="btnDetailCamera" type="button">カメラで探す →</button>
+    </section>
+  </main>
+
+  <!-- ============ こよみ ============ -->
+  <main class="screen" id="screen-calendar" aria-label="こよみ">
+    <header class="screen-header">
+      <h2>月のこよみ</h2>
+      <p class="muted small">流星群・天文イベントと、日ごとの月齢・朔・上弦・望・下弦の日付です。</p>
+    </header>
+
+    <section class="events-block" aria-label="流星群・天文イベント">
+      <h3 class="section-title">流星群・天文イベント</h3>
+      <p class="muted small events-note">近い順に並んでいます。カードをタップすると解説が見られます。ZHRは理想的な条件での1時間あたりの目安で、実際に見える数はこれより少なくなります。</p>
+      <div id="eventList" class="event-list"></div>
+
+      <section class="card event-detail" id="eventDetail" hidden>
+        <button class="btn btn-ghost btn-small" id="btnCloseEventDetail" type="button">← 一覧に戻る</button>
+        <h3 class="detail-title" id="eventDetailName">—</h3>
+        <p class="muted small" id="eventDetailMeta">—</p>
+        <dl class="info-list" id="eventDetailInfo"></dl>
+        <h4 class="detail-heading">解説</h4>
+        <p id="eventDetailDesc"></p>
+        <h4 class="detail-heading">観察のコツ</h4>
+        <p id="eventDetailTips"></p>
+        <button class="btn btn-primary btn-wide" id="btnEventCamera" type="button" hidden>放射点をカメラで探す →</button>
+      </section>
+    </section>
+    <section class="card">
+      <div class="calendar-head">
+        <button class="btn btn-ghost btn-small" id="btnPrevMonth" type="button" aria-label="前の月">‹</button>
+        <h3 id="calendarTitle">—</h3>
+        <button class="btn btn-ghost btn-small" id="btnNextMonth" type="button" aria-label="次の月">›</button>
+      </div>
+      <div class="calendar-week" aria-hidden="true">
+        <span>日</span><span>月</span><span>火</span><span>水</span><span>木</span><span>金</span><span>土</span>
+      </div>
+      <div class="calendar-grid" id="calendarGrid"></div>
+      <p class="muted small">数字は正午ごろの月齢です。金色の印は朔・上弦・望・下弦の日です。</p>
+    </section>
+    <section class="card">
+      <h3 class="card-title">この月の節目</h3>
+      <dl class="info-list" id="quarterList"></dl>
+    </section>
+  </main>
+
+  <!-- ============ 記録 ============ -->
+  <main class="screen" id="screen-records" aria-label="記録">
+    <header class="screen-header">
+      <h2>観測の記録</h2>
+      <p class="muted small">見つけた月や星座をスタンプとして残せます。この端末のブラウザに保存されます。</p>
+    </header>
+
+    <section class="card">
+      <h3 class="card-title" id="recordFormTitle">手動で追加</h3>
+      <form id="recordForm" class="record-form">
+        <label>見つけたもの
+          <select id="recordTarget"></select>
+        </label>
+        <label>メモ
+          <input id="recordMemo" type="text" placeholder="例：公園で満月を見た" maxlength="80">
+        </label>
+        <div class="btn-row">
+          <button class="btn btn-primary" type="submit" id="recordSubmit">スタンプを押す</button>
+          <button class="btn btn-ghost" type="button" id="recordCancelEdit" hidden>編集をやめる</button>
+        </div>
+      </form>
+    </section>
+
+    <div id="recordList" class="record-list"></div>
+    <p class="muted empty-note" id="recordEmpty">まだ記録がありません。カメラ画面でロックオンするか、上のフォームから追加してみてください。</p>
+  </main>
+
+  <!-- ============ ボトムナビ ============ -->
+  <nav class="bottom-nav" aria-label="メインメニュー">
+    <button type="button" class="nav-item is-active" data-screen="tonight"><span class="nav-icon">☾</span><span>今夜</span></button>
+    <button type="button" class="nav-item" data-screen="camera"><span class="nav-icon">◎</span><span>カメラ</span></button>
+    <button type="button" class="nav-item" data-screen="constellations"><span class="nav-icon">✦</span><span>星座</span></button>
+    <button type="button" class="nav-item" data-screen="calendar"><span class="nav-icon">▦</span><span>こよみ</span></button>
+    <button type="button" class="nav-item" data-screen="records"><span class="nav-icon">✎</span><span>記録</span></button>
+  </nav>
+</div>
+
+<!-- 新しい版の通知 -->
+<div class="update-toast" id="updateToast" hidden role="status">
+  <span>新しい版があります</span>
+  <button type="button" class="btn btn-primary" id="btnUpdateReload">再読み込み</button>
+  <button type="button" class="update-close" id="btnUpdateClose" aria-label="通知を閉じる">×</button>
+</div>
+<script src="app.js"></script>
+</body>
+</html>
