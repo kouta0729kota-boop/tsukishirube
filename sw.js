@@ -10,7 +10,7 @@
 */
 "use strict";
 
-const CACHE_VERSION = "v3";
+const CACHE_VERSION = "v4";
 const CACHE_NAME = "tsukishirube-" + CACHE_VERSION;
 
 const APP_SHELL = [

@@ -483,13 +483,48 @@ function upcomingEvents(fromDate) {
   return events.sort((a, b) => a.date - b.date);
 }
 
+
+/* カメラ案内の方向判定（方位差・高度差 → 案内文と端の矢印） */
+function guideDirection(dAz, dAlt, separation, below) {
+  const sep = (typeof separation === "number" && isFinite(separation))
+    ? separation : Math.hypot(dAz, dAlt);
+  if (below) {
+    return { key: "below", text: "いまは地平線の下です", speech: "",
+      left: false, right: false, up: false, down: false,
+      locked: false, below: true, near: false, separation: sep };
+  }
+  if (sep < 6) {
+    return { key: "locked", text: "見つけた！そのまま！", speech: "見つけた！そのまま。",
+      left: false, right: false, up: false, down: false,
+      locked: true, below: false, near: false, separation: sep };
+  }
+  let horiz = Math.abs(dAz) >= 4 && Math.abs(dAz) >= Math.abs(dAlt) * 0.35;
+  let vert = Math.abs(dAlt) >= 4 && Math.abs(dAlt) >= Math.abs(dAz) * 0.35;
+  if (!horiz && !vert) {
+    if (Math.abs(dAz) >= Math.abs(dAlt)) horiz = true; else vert = true;
+  }
+  const left = horiz && dAz < 0, right = horiz && dAz > 0;
+  const up = vert && dAlt > 0, down = vert && dAlt < 0;
+  const word = (right ? "右" : left ? "左" : "") + (up ? "上" : down ? "下" : "");
+  const near = sep <= 18;
+  const deg = Math.max(1, Math.round(sep));
+  return {
+    key: word + (near ? "-near" : ""),
+    text: (near ? "もう少し…もっと" : "もっと") + word + "へ　あと約" + deg + "°",
+    speech: (near ? "もう少し、" : "") + "もっと" + word + "へ。あと約" + deg + "度。",
+    left, right, up, down,
+    locked: false, below: false, near, separation: sep
+  };
+}
+
 /* Nodeでの検算用エクスポート（ブラウザでは無視される） */
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
     sunCoords, moonCoords, moonPhase, moonPosition, starPosition,
     moonRiseSet, nextPhaseMoment, quartersInMonth, directionName,
     moonPhaseName, CONSTELLATIONS, METEOR_SHOWERS, SEASON_EVENTS,
-    nextAnnualDate, daysUntilDate, moonConditionFor, nextShowerPeak, upcomingEvents
+    nextAnnualDate, daysUntilDate, moonConditionFor, nextShowerPeak, upcomingEvents,
+    guideDirection
   };
 }
 
@@ -515,7 +550,9 @@ const state = {
   constellationFilter: "all",
   constellationQuery: "",
   constellationListScrollY: 0,
-  eventFilter: "all"
+  eventFilter: "all",
+  activeScreen: "tonight",
+  voiceOn: false, lastGuide: null, lastSpokenKey: "", lastSpokenAt: 0
 };
 
 function escapeHtml(s) {
@@ -605,6 +642,8 @@ function drawMoon(canvas, elongation) {
 
 /* ---------- 画面切替 ---------- */
 function showScreen(name) {
+  state.activeScreen = name;
+  if (name !== "camera" && "speechSynthesis" in window) window.speechSynthesis.cancel();
   document.querySelectorAll(".screen").forEach((el) => {
     el.classList.toggle("is-active", el.id === "screen-" + name);
   });
@@ -855,6 +894,47 @@ function drawStarfield() {
   }
 }
 
+
+/* 音声案内（初期OFF。方向が変わったときだけ、間隔を空けて読み上げる） */
+function speakGuide(guide) {
+  if (!state.voiceOn || state.activeScreen !== "camera") return;
+  if (!guide || guide.below || !guide.speech) return;
+  if (!("speechSynthesis" in window)) return;
+  const now = Date.now();
+  if (guide.key === state.lastSpokenKey) return;
+  if (now - state.lastSpokenAt < 4000 && !guide.locked) return;
+  if (window.speechSynthesis.speaking && !guide.locked) return;
+  state.lastSpokenKey = guide.key;
+  state.lastSpokenAt = now;
+  try {
+    if (guide.locked) window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(guide.speech);
+    u.lang = "ja-JP";
+    u.rate = 1.05;
+    window.speechSynthesis.speak(u);
+  } catch (e) { /* 読み上げできなくても画面案内は続ける */ }
+}
+const btnVoice = $("btnVoice");
+if (btnVoice) {
+  btnVoice.addEventListener("click", () => {
+    if (!("speechSynthesis" in window)) {
+      $("cameraStatus").textContent = "この端末では音声案内を使えません。画面の矢印と案内文で探してください。";
+      return;
+    }
+    state.voiceOn = !state.voiceOn;
+    btnVoice.textContent = state.voiceOn ? "🔊 音声案内 ON" : "🔊 音声案内 OFF";
+    btnVoice.setAttribute("aria-pressed", state.voiceOn ? "true" : "false");
+    btnVoice.classList.toggle("is-on", state.voiceOn);
+    if (state.voiceOn) {
+      state.lastSpokenKey = "";
+      state.lastSpokenAt = 0;
+      speakGuide(state.lastGuide);
+    } else {
+      window.speechSynthesis.cancel();
+    }
+  });
+}
+
 function updateGuide() {
   const info = targetInfo(state.targetId);
   const date = effectiveDate();
@@ -880,30 +960,33 @@ function updateGuide() {
 
   const arrow = $("guideArrow");
   const marker = $("targetMarker");
+  const guide = guideDirection(dAz, dAlt, separation, below);
+  state.lastGuide = guide;
   $("targetMarkerIcon").textContent = info.icon;
-  $("viewfinder").classList.toggle("is-locked", locked);
+  const vf = $("viewfinder");
+  vf.classList.toggle("is-locked", locked);
+  vf.classList.toggle("is-near", guide.near);
+  vf.classList.toggle("is-below", below);
   $("lockPanel").hidden = !locked;
+  $("vfGuide").textContent = guide.text;
+  // 画面の端の方向矢印（進む方向だけ点灯。斜めは2方向）
+  $("edgeLeft").classList.toggle("is-active", guide.left);
+  $("edgeRight").classList.toggle("is-active", guide.right);
+  $("edgeUp").classList.toggle("is-active", guide.up);
+  $("edgeDown").classList.toggle("is-active", guide.down);
 
   if (below) {
-    $("vfGuide").textContent = "いまは地平線の下です";
-    $("vfSub").textContent = riseInfoText(state.targetId, date) +
-      "。矢印は昇ってくる方角の目安です。";
-    arrow.style.opacity = ".85";
-    arrow.style.transform = "rotate(" + (Math.atan2(dAz, Math.max(8, 0 - state.pitch)) * DEG - 90) + "deg)";
+    // 地平線下では方向案内を出さず、昇る時刻・方角を優先する
+    $("vfSub").textContent = riseInfoText(state.targetId, date);
+    arrow.style.opacity = "0";
     marker.style.display = "none";
   } else if (locked) {
-    $("vfGuide").textContent = "そのまま！中央に入っています";
     $("vfSub").textContent = directionName(pos.azimuth) + "・高度" + Math.round(pos.altitude) + "°";
     arrow.style.opacity = "0";
     marker.style.display = "grid";
     marker.style.left = "50%";
     marker.style.top = "46%";
   } else {
-    const lr = Math.abs(dAz) < 3 ? "" :
-      (dAz > 0 ? "右へあと" + Math.round(Math.abs(dAz)) + "°" : "左へあと" + Math.round(Math.abs(dAz)) + "°");
-    const ud = Math.abs(dAlt) < 3 ? "" :
-      (dAlt > 0 ? "上へあと" + Math.round(Math.abs(dAlt)) + "°" : "下へあと" + Math.round(Math.abs(dAlt)) + "°");
-    $("vfGuide").textContent = [lr, ud].filter(Boolean).join("・") || "ほぼ正面です";
     $("vfSub").textContent = info.name + "は" + directionName(pos.azimuth) + "（" +
       Math.round(pos.azimuth) + "°）・高度" + Math.round(pos.altitude) + "°";
     arrow.style.opacity = "1";
@@ -917,6 +1000,7 @@ function updateGuide() {
       marker.style.display = "none";
     }
   }
+  speakGuide(guide);
   const proximityFill = $("proximityFill");
   if (proximityFill) {
     const pct = below ? 0 : clamp(100 - separation / 90 * 100, 2, 100);

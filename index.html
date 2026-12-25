@@ -132,6 +132,11 @@
 
       <div class="guide-arrow" id="guideArrow" aria-hidden="true">➤</div>
 
+      <div class="edge-arrow edge-left" id="edgeLeft" aria-hidden="true">←</div>
+      <div class="edge-arrow edge-right" id="edgeRight" aria-hidden="true">→</div>
+      <div class="edge-arrow edge-up" id="edgeUp" aria-hidden="true">↑</div>
+      <div class="edge-arrow edge-down" id="edgeDown" aria-hidden="true">↓</div>
+
       <div class="vf-top">
         <span class="vf-badge" id="vfModeBadge">デモモード</span>
         <span class="vf-badge vf-badge-dim" id="vfHeadingBadge">向き —</span>
@@ -139,7 +144,7 @@
 
       <div class="vf-bottom">
         <p class="vf-target" id="vfTargetName">月</p>
-        <p class="vf-guide" id="vfGuide">計算中…</p>
+        <p class="vf-guide" id="vfGuide" role="status" aria-live="polite">計算中…</p>
         <p class="vf-sub" id="vfSub"></p>
         <div class="proximity" aria-label="目標までの近さ">
           <div class="proximity-track"><div class="proximity-fill" id="proximityFill"></div></div>
@@ -162,6 +167,7 @@
         <button class="btn btn-primary" id="btnCamera" type="button">カメラ開始</button>
         <button class="btn btn-ghost" id="btnCompass" type="button">コンパス開始</button>
         <button class="btn btn-ghost" id="btnDemo" type="button">デモに戻す</button>
+        <button class="btn btn-ghost" id="btnVoice" type="button" aria-pressed="false">🔊 音声案内 OFF</button>
       </div>
       <p class="muted small" id="cameraStatus">カメラやコンパスが使えない場所・昼間は、星空のデモモードで試せます。画面をドラッグするか、下のスライダーで向きを変えてください。</p>
       <div class="slider-block" id="demoSliders">
@@ -317,7 +323,7 @@
     <ol class="help-steps">
       <li><strong>現在地を取得</strong><span>今夜画面で「現在地を取得」を押すと、あなたの場所から見た月の方角を計算します。取れないときは東京で計算します。</span></li>
       <li><strong>カメラを開く</strong><span>「カメラで月を探す」からカメラとコンパスを開始します。許可は、映像に矢印を重ね、スマホの向きを知るためだけに使います。</span></li>
-      <li><strong>矢印を追う</strong><span>金色の矢印と「右へあと○°」の案内どおりにゆっくり回り、中央の円に入ったらロックオン。記録にスタンプを残せます。</span></li>
+      <li><strong>矢印を追う</strong><span>金色の矢印と「もっと右上へ」の案内どおりにゆっくり回り、中央の円に入ったらロックオン。記録にスタンプを残せます。</span></li>
     </ol>
     <p class="muted small">矢印がずれて感じたら、スマホを8の字に動かすとコンパスが校正されます。昼間や室内では星空のデモモードで練習できます。</p>
     <button type="button" class="btn btn-primary btn-wide" id="btnHelpGoCamera">カメラで月を探す →</button>
